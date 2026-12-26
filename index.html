@@ -44,7 +44,7 @@
     <main>
       <section id="dome" class="stop" aria-labelledby="dome-title">
         <h1 id="dome-title">Lakshan Suresh</h1>
-        <div id="dome-sign" class="sign">
+        <div id="dome-sign" class="face sign" data-view="summit">
           <p class="lead">I build websites people use, and I test the ideas behind them in markets.</p>
           <p>Class of 2027. <strong>Open to internships and client work.</strong></p>
           <p class="actions">
@@ -56,124 +56,128 @@
       </section>
 
       <section id="cabin" class="stop" aria-labelledby="cabin-title">
-        <div id="cabin-sign" class="sign">
+        <div id="cabin-board" class="face chalk" data-view="chalkboard">
           <h2 id="cabin-title">Research</h2>
           <p>I founded APEX, a quantitative research team. I lead its college-level researchers and run our mock portfolio.</p>
-          <p><button id="apex-button" class="button" type="button" data-dialog="apex">How APEX tests an idea</button></p>
+          <ol id="cabin-steps" aria-label="How APEX tests an idea">
+            <li>Hypothesis</li>
+            <li>Data</li>
+            <li>Costs</li>
+            <li>Out of sample</li>
+            <li>Decision</li>
+          </ol>
+          <button id="apex-button" class="button" type="button" data-dialog="apex">How APEX tests an idea</button>
         </div>
-        <ul id="cabin-notes" class="notes">
-          <li>
-            <h3>Kansas State stock trading competition</h3>
-            <p>Up 13.47% in a simulated account, January to May 2026. Top 10%.</p>
-          </li>
-          <li>
-            <h3>Wharton High School Data Science Competition</h3>
-            <p>Our 2026 team entry predicted NHL games with elastic net, XGBoost and Monte Carlo models.</p>
-          </li>
-        </ul>
+        <article id="poster-kansas" class="face poster" data-view="posters">
+          <h3>Kansas State stock trading competition</h3>
+          <p class="metrics"><strong class="metric">+13.47%</strong> <strong class="metric">Top 10%</strong></p>
+          <p>In a simulated account, January to May 2026.</p>
+        </article>
+        <article id="poster-wharton" class="face poster" data-view="posters">
+          <h3>Wharton High School Data Science Competition</h3>
+          <p>Our 2026 team entry predicted NHL games with elastic net, XGBoost and Monte Carlo models.</p>
+        </article>
       </section>
 
-      <section id="workshop" class="stop stop-long" aria-labelledby="workshop-title">
-        <h2 id="workshop-title">Projects</h2>
-        <article id="bay-lost" class="bay sign">
+      <section id="workshop" class="stop" aria-labelledby="workshop-title">
+        <h2 id="workshop-title" class="face" data-view="overview">Projects</h2>
+        <article id="bay-lost" class="face sign" data-view="lost">
           <h3>Lost &amp; Found</h3>
-          <p>A lost-and-found a school can run. Third in state at FBLA.</p>
+          <p>A lost-and-found a school can run.</p>
+          <p class="metrics"><strong class="metric">3rd in state</strong> at FBLA</p>
           <button id="lost-button" class="button" type="button" data-dialog="lost">Open Lost &amp; Found</button>
         </article>
-        <article id="bay-moiety" class="bay sign">
+        <article id="bay-moiety" class="face phone" data-view="moiety">
           <h3>Moiety</h3>
           <p>Your Screen Time as one daily ratio. Coming to iPhone and iPad.</p>
           <button id="moiety-button" class="button" type="button" data-dialog="moiety">Open Moiety</button>
         </article>
-        <article id="bay-give" class="bay sign">
+        <article id="bay-give" class="face label" data-view="give">
           <h3>Give-a-Thon</h3>
-          <p>I helped build the website that tracked two school fundraisers, about $15,000 each.</p>
+          <p>I helped build the website that tracked two school fundraisers of about</p>
+          <p class="metrics"><strong class="metric">$15,000</strong> each</p>
           <button id="give-button" class="button" type="button" data-dialog="give">Open Give-a-Thon</button>
         </article>
       </section>
 
       <section id="tools" class="stop" aria-labelledby="tools-title">
-        <div id="tools-sign" class="sign">
-          <h2 id="tools-title">Small tools</h2>
-          <p>Each one taught me something or took a boring job off somebody's hands.</p>
-        </div>
-        <ul id="tools-list" class="tools">
-          <li id="tool-finsight">
-            <h3>FinSight</h3>
-            <p>Reads a photo of a receipt and sorts the spending. Python, OCR.</p>
-            <a href="https://github.com/Luck-shun30/finsight">FinSight code</a>
-          </li>
-          <li id="tool-grader">
-            <h3>AI Essay Grader</h3>
-            <p>Grades an essay against a rubric and shows the line that earned each point. Python, Gemini.</p>
-            <a href="https://github.com/Luck-shun30/AI-Essay-Grader">Essay Grader code</a>
-          </li>
-          <li id="tool-pdf">
-            <h3>PDF Extractor</h3>
-            <p>Finds every PDF on a web page and downloads it. Python.</p>
-            <a href="https://github.com/Luck-shun30/pdf_extractor">PDF Extractor code</a>
-          </li>
-          <li id="tool-shorts">
-            <h3>Shorts pipeline</h3>
-            <p>Writes, renders and posts YouTube Shorts, at about 1,000 views each. Python, Gemini.</p>
-          </li>
-          <li id="tool-accounting">
-            <h3>Accounting automation</h3>
-            <p>Does the Excel work a finance team used to do by hand. Python, openpyxl.</p>
-          </li>
-        </ul>
+        <h2 id="tools-title" class="face" data-view="wall">Small tools</h2>
+        <article id="tool-finsight" class="face tag" data-view="wall">
+          <h3>FinSight</h3>
+          <p>Reads a photo of a receipt and sorts the spending. Python, OCR.</p>
+          <a href="https://github.com/Luck-shun30/finsight">FinSight code</a>
+        </article>
+        <article id="tool-grader" class="face tag" data-view="wall">
+          <h3>AI Essay Grader</h3>
+          <p>Grades an essay against a rubric and shows the line that earned each point. Python, Gemini.</p>
+          <a href="https://github.com/Luck-shun30/AI-Essay-Grader">Essay Grader code</a>
+        </article>
+        <article id="tool-pdf" class="face tag" data-view="wall">
+          <h3>PDF Extractor</h3>
+          <p>Finds every PDF on a web page and downloads it. Python.</p>
+          <a href="https://github.com/Luck-shun30/pdf_extractor">PDF Extractor code</a>
+        </article>
+        <article id="tool-shorts" class="face tag" data-view="wall">
+          <h3>Shorts pipeline</h3>
+          <p>Writes, renders and posts YouTube Shorts. Python, Gemini.</p>
+          <p class="metrics">About <strong class="metric">1,000</strong> views each</p>
+        </article>
+        <article id="tool-accounting" class="face tag" data-view="wall">
+          <h3>Accounting automation</h3>
+          <p>Does the Excel work a finance team used to do by hand. Python, openpyxl.</p>
+        </article>
       </section>
 
       <section id="camp" class="stop" aria-labelledby="camp-title">
-        <div id="camp-sign" class="sign">
+        <div id="camp-sign" class="face sign" data-view="fire">
           <h2 id="camp-title">Mentoring and work</h2>
-          <p>Six tents for the six teams I mentor in the startups club. They go from a first idea to a demo day and a symposium.</p>
-          <p><button id="lantern-button" type="button">Light the lanterns</button></p>
+          <p>I mentor <strong class="metric">six teams</strong> in the startups club. They go from a first idea to a demo day and a symposium.</p>
+          <button id="lantern-button" type="button">Light the lanterns</button>
         </div>
-        <ul id="camp-notes" class="notes">
-          <li>
-            <h3>Web design agency</h3>
-            <p>Partner, 2025 to 2026. There are two of us. We work with an exteriors company and advise an agrochemical maker in India.</p>
-          </li>
-          <li>
-            <h3>Thirumalai Chemicals</h3>
-            <p>Internship, 2025. I automated accounting and Excel work in Python.</p>
-          </li>
-          <li>
-            <h3>Supreme Surfactants</h3>
-            <p>Internship, 2025. I helped write scripts that automate inventory tracking.</p>
-          </li>
-          <li>
-            <h3>Volunteering</h3>
-            <p>Angaza, Feed My Starving Children and Bernie's Book Bank.</p>
-          </li>
-        </ul>
+        <article id="tent-agency" class="face canvas" data-view="tents">
+          <h3>Web design agency</h3>
+          <p>Solo, 2025 to 2026. I work with an exteriors company and advise an agrochemical maker in India.</p>
+        </article>
+        <article id="tent-thirumalai" class="face canvas" data-view="tents">
+          <h3>Thirumalai Chemicals</h3>
+          <p>Internship, 2025. I automated accounting and Excel work in Python.</p>
+        </article>
+        <article id="tent-supreme" class="face canvas" data-view="tents">
+          <h3>Supreme Surfactants</h3>
+          <p>Internship, 2025. I helped write scripts that automate inventory tracking.</p>
+        </article>
       </section>
 
       <section id="lookout" class="stop" aria-labelledby="lookout-title">
-        <h2 id="lookout-title">Awards and scores</h2>
-        <ul id="lookout-arms" class="arms">
-          <li id="arm-fbla">
-            <h3>FBLA</h3>
-            <p>3rd in state for Website Coding &amp; Development, 2026. Qualified for nationals.</p>
-          </li>
-          <li id="arm-gpa">
-            <h3>GPA</h3>
-            <p>3.88 unweighted, 4.50 weighted.</p>
-          </li>
-          <li id="arm-act">
-            <h3>ACT</h3>
-            <p>34 out of 36, in one sitting.</p>
-          </li>
-          <li id="arm-ap">
-            <h3>AP exams</h3>
-            <p>5 in Statistics, Macroeconomics, Microeconomics and English Language. 4 in Calculus BC, Physics 1, Computer Science A and Biology.</p>
-          </li>
+        <h2 id="lookout-title" class="face" data-view="post">Awards and scores</h2>
+        <article id="award-fbla" class="face plinth" data-view="post">
+          <h3>FBLA</h3>
+          <p class="metrics"><strong class="metric">3rd in state</strong></p>
+          <p>Website Coding &amp; Development, 2026. Qualified for nationals.</p>
+        </article>
+        <article id="arm-gpa" class="face arm" data-view="post">
+          <h3>GPA</h3>
+          <p class="metrics"><strong class="metric">3.88</strong> unweighted <strong class="metric">4.50</strong> weighted</p>
+        </article>
+        <article id="arm-act" class="face arm" data-view="post">
+          <h3>ACT</h3>
+          <p class="metrics"><strong class="metric">34</strong> out of 36, in one sitting</p>
+        </article>
+        <h3 id="ap-title" class="face" data-view="stones">AP exams</h3>
+        <ul id="ap-scores" aria-labelledby="ap-title">
+          <li id="ap-statistics" class="face stone" data-view="stones"><strong class="metric">5</strong> <span>Statistics</span></li>
+          <li id="ap-macroeconomics" class="face stone" data-view="stones"><strong class="metric">5</strong> <span>Macroeconomics</span></li>
+          <li id="ap-microeconomics" class="face stone" data-view="stones"><strong class="metric">5</strong> <span>Microeconomics</span></li>
+          <li id="ap-english-language" class="face stone" data-view="stones"><strong class="metric">5</strong> <span>English Language</span></li>
+          <li id="ap-calculus-bc" class="face stone" data-view="stones"><strong class="metric">4</strong> <span>Calculus BC</span></li>
+          <li id="ap-physics-1" class="face stone" data-view="stones"><strong class="metric">4</strong> <span>Physics 1</span></li>
+          <li id="ap-computer-science-a" class="face stone" data-view="stones"><strong class="metric">4</strong> <span>Computer Science A</span></li>
+          <li id="ap-biology" class="face stone" data-view="stones"><strong class="metric">4</strong> <span>Biology</span></li>
         </ul>
       </section>
 
       <section id="pitch" class="stop" aria-labelledby="pitch-title">
-        <div id="pitch-sign" class="sign">
+        <div id="pitch-sign" class="face scoreboard" data-view="goal">
           <h2 id="pitch-title">Get in touch</h2>
           <p>I'm open to internships and client work, and I reply the same week.</p>
           <p class="actions">
@@ -185,7 +189,7 @@
             <a href="https://www.linkedin.com/in/lakshan-suresh/">LinkedIn</a>
           </p>
         </div>
-        <p id="pitch-note">Off hours I debate, play soccer and stay up too late looking at the sky.</p>
+        <p id="pitch-note" class="face" data-view="goal">Off hours I debate, play soccer and stay up too late looking at the sky.</p>
         <button id="ball-button" class="spot" type="button">Take a shot</button>
       </section>
     </main>

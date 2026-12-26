@@ -35,19 +35,32 @@ Keep the night blue-green. Never purple.
 
 Signs are cream with ink text and a thin routed line inset from the edge, like a trail sign. Radius family: 6px for buttons, 12px for signs and panels. Focus ring: 3px lamp yellow with an ink outer line.
 
-## Stops
+## Information lives on the objects
 
-| Stop | Dawn | Hero object | Around it | Reaction |
-|---|---|---|---|---|
-| dome | 0 | White-cream observatory dome with a barn red door, slit open, brass telescope poking out | Weather vane, instrument crate, thermos, folding stool, owl on the rail, snow patches, low stone wall | Telescope button: the scope tilts up, then the eyepiece opens |
-| cabin | 0.15 | Log cabin with one big open side: desk, monitor with a plain blue screen, papers, chalkboard | Chimney smoke, bookshelf, cat asleep, stacked firewood, boots | Apex button: chalkboard words light in order: Hypothesis, Data, Costs, Out of sample, Decision |
-| workshop | 0.3 | Long timber workshop with three open bays under one roof | Bay 1: shelves with a navy bottle, grey hoodie, keys on a pink tag, umbrella, one glove, backpack. Bay 2: a phone as tall as a door, its screen a ring split two to one. Bay 3: a big glass jar filling with coins, paper garland, gift boxes | Each bay lights up when it is in view, and its object reacts when opened |
-| tools | 0.45 | Freestanding pegboard wall with a small roof and five oversized tools | FinSight: magnifier over a receipt. Essay Grader: red pencil. PDF Extractor: claw hammer pulling a page from a crate. Shorts pipeline: film clapper. Accounting: abacus. Sawhorse, wood shavings, paint tins | Each tool lifts off its hook |
-| camp | 0.6 | Six ridge tents in different paints, in an arc round a campfire | Logs to sit on, kettle, fox curled up, bunting, small rocket model, notebook | Lanterns light one after another |
-| lookout | 0.8 | Tall trail signpost with four arms on a rock ledge over a valley | Railing, coin binoculars, trophy on a plinth of stones, small pennant, wildflowers | The arm in focus swings to face the camera |
-| pitch | 1 | Small soccer pitch at the foot with a goal and net, mailbox beside the path | Ball, corner flags, boots by a bench, water bottle, low mist, bushes | The ball is struck into the net, which bulges, then rolls back |
+No cards slide over the scene, on any screen. Every piece of text in `index.html` with class `face` is fixed to one object in the world, named by its id. The camera glides from view to view (`data-view`) and rests close enough to read.
+
+- At rest, body text is at least 17px on a 1440 wide screen and 16px on a phone. `.metric` numbers are at least twice the body size, National Park 800.
+- Text sits on a real surface made for it: slate, paper, canvas, stone, wood. The surface is the object, not a cream rectangle stuck in front of it. HTML draws over everything, so nothing in the scene may pass between a face and the camera.
+- A face never hides the object it describes.
+- Portrait has its own views. Each fact gets a close-up that fills about 88% of the width.
+
+| Stop | Dawn | Hero object | Faces | Around it | Reaction |
+|---|---|---|---|---|---|
+| dome | 0 | Cream observatory dome, barn red door, brass telescope | Trail sign. In portrait it stands in front of the dome | Vane, crate, thermos, stool, owl, snow, stone wall | Scope tilts up, then the eyepiece opens |
+| cabin | 0.15 | Log cabin with one big open side | Large chalkboard with the research text and five steps. Two posters pinned to the log wall | Desk, monitor with a plain blue screen, papers, bookshelf, sleeping cat, chimney smoke, firewood, boots | Steps light in order. Posters lift off their pins |
+| workshop | 0.3 | Timber workshop with three open bays | Lost & Found counter sign clear of the shelves. A phone as tall as a door whose screen holds the Moiety text under a ring split two to one. A label on a big glass jar | Bay 1 as built. Bay 2: bench, charger cable, sketches, small devices. Bay 3: coins, paper garland, gift boxes | Keys swing. Ring turns. Coins drop in |
+| tools | 0.45 | Freestanding pegboard wall with a small roof and five oversized tools | A hanging tag per tool: magnifier over a receipt, red pencil, claw hammer pulling a page from a crate, film clapper, abacus | Sawhorse, wood shavings, paint tins | The tool lifts off its hook |
+| camp | 0.6 | **Six ridge tents** in six paints, in an arc round a campfire, all visible in the first view | Carved log sign by the fire. The open flaps of the three front tents carry the work | Logs to sit on, kettle, curled fox, bunting, rocket model, notebook | Six lanterns light one after another. A flap ripples and its tent glows |
+| lookout | 0.8 | Tall signpost on a rock ledge over a valley with the sunrise behind it | Trophy plinth, two signpost arms, eight standing stones in two rows (fives, then fours) with a large carved number each | Railing, coin binoculars, pennant, wildflowers | Trophy turns. Arms swing to face you. A stone glints |
+| pitch | 1 | Small soccer pitch with goal and net, sunrise sky filling the top third | Wooden scoreboard beside the goal, and a small board for the off-hours line | Mailbox, ball, corner flags, boots by a bench, water bottle, low mist, bushes | Ball flies into the net, which bulges, then rolls back |
 
 Trees, rocks and a stepped path with rope posts join the stops, so it always reads as one hill.
+
+## Life on the hill
+
+- Red fox, two deer, a family of rabbits, a raccoon. Same painted-toy style. They run along ledges and the path at random, stop to look around, and leave. Usually one in view, never more than three. They never pass in front of a face.
+- Fireflies in soft green `#C8E66A`, in loose drifting groups, summit to camp, gone by sunrise. Never lamp yellow.
+- Reduced motion: animals stand still, fireflies glow steadily.
 
 ## Sky
 
@@ -66,4 +79,4 @@ The current site: warm paper, thin serif, one italic red word, mono labels. Also
 
 ## Budgets
 
-JavaScript under 250 KB gzipped. World data under 1.5 MB. Under 120 draw calls at any point. Pixel ratio capped at 1.75 and lowered when frames drop. No rendering when nothing moves or the tab is hidden.
+JavaScript under 250 KB gzipped. World data under 1.5 MB. Under 120 draw calls at any point. Pixel ratio capped at 1.75 and lowered when frames drop. 30 frames a second when the visitor is not interacting, none when the tab is hidden.
