@@ -112,7 +112,8 @@ void main() {
 }`;
 const skyFragment = /* glsl */ `
 uniform vec3 top, horizon, warm, below, sunDir, pole;
-uniform float dawn, night;
+uniform float dawn, night, rise;
+uniform vec3 sunAt;
 varying vec3 vDir;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float vnoise(vec3 p) {
@@ -136,6 +137,25 @@ void main() {
   // Cool at the edges, a little warm in the bright core.
   vec3 glowTint = mix(vec3(0.12, 0.23, 0.32), vec3(0.26, 0.29, 0.31), smoothstep(0.35, 1.0, way));
   col += glowTint * way * night * smoothstep(-0.12, 0.08, d.y) * 0.62;
+  if (rise > 0.0) {
+    // Sunrise: peach at the horizon, up through coral and rose into morning blue.
+    float h = d.y;
+    vec3 s = mix(vec3(1.0, 0.72, 0.39), vec3(1.0, 0.47, 0.22), smoothstep(0.0, 0.055, h));
+    s = mix(s, vec3(0.88, 0.22, 0.16), smoothstep(0.05, 0.105, h));
+    s = mix(s, vec3(0.55, 0.30, 0.27), smoothstep(0.095, 0.165, h));
+    s = mix(s, vec3(0.19, 0.35, 0.48), smoothstep(0.15, 0.25, h));
+    s = mix(s, vec3(0.105, 0.27, 0.43), smoothstep(0.25, 0.6, h));
+    // Long thin clouds, lit from below.
+    float az = atan(d.x, d.z);
+    float c = vnoise(vec3(az * 5.0, h * 70.0, 3.0)) * 0.65 + vnoise(vec3(az * 14.0, h * 150.0, 9.0)) * 0.35;
+    float streak = smoothstep(0.56, 0.78, c) * smoothstep(0.04, 0.07, h) * smoothstep(0.24, 0.13, h);
+    s = mix(s, mix(vec3(1.0, 0.66, 0.36), vec3(0.96, 0.42, 0.33), smoothstep(0.06, 0.16, h)), streak * 0.85);
+    // The sun, its halo and a warm wash along the horizon.
+    float a = acos(clamp(dot(d, sunAt), -1.0, 1.0));
+    s += vec3(1.0, 0.55, 0.2) * (exp(-a * 16.0) * 0.5 + exp(-a * 4.5) * 0.18);
+    s = mix(s, vec3(1.0, 0.89, 0.62), smoothstep(0.027, 0.0245, a));
+    col = mix(col, mix(s, below, smoothstep(-0.06, -0.3, h)), rise);
+  }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   gl_FragColor.rgb += (hash(d * 911.0) - 0.5) / 255.0;
@@ -147,23 +167,37 @@ const ramp = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Far mountain silhouettes, two layers, so night has a distance. */
-function ridge(radius: number, base: number, amp: number, seed: number): Mesh {
+/** Far mountain silhouettes, so night has a distance. At sunrise their feet sink into mist. */
+function ridge(radius: number, base: number, amp: number, seed: number, misty: { value: number }, mist: { value: Color }): Mesh {
   const n = 160;
   const pos: number[] = [];
   const idx: number[] = [];
+  /** Height above this column's crest: 0 at the top edge, negative below. */
+  const depth: number[] = [];
   for (let i = 0; i <= n; i++) {
     const a = ((i % n) / n) * Math.PI * 2;
     const x = Math.sin(a);
     const z = Math.cos(a);
     const h = base + amp * (noise(x * 4 + seed, z * 4) * 0.75 + noise(x * 13, z * 13 + seed) * 0.25);
     pos.push(x * radius, -80, z * radius, x * radius, h, z * radius);
+    depth.push(-80 - h, 0);
     if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 2, i * 2 + 3, i * 2 + 1);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('depth', new BufferAttribute(new Float32Array(depth), 1));
   g.setIndex(idx);
-  const m = new Mesh(g, new MeshBasicMaterial({ fog: false, side: DoubleSide }));
+  const material = new MeshBasicMaterial({ fog: false, side: DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { misty, mist });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float depth;\nvarying float vDepth;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = depth;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float misty;\nuniform vec3 mist;\nvarying float vDepth;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, mist, misty * smoothstep(-1.0, -13.0, vDepth));');
+  };
+  const m = new Mesh(g, material);
   m.renderOrder = -1;
   return m;
 }
@@ -194,12 +228,18 @@ export class Sky {
   readonly uniforms = {
     top: { value: new Color() }, horizon: { value: new Color() }, warm: { value: new Color('#F2795B') },
     below: { value: new Color() }, sunDir: { value: new Vector3(0, 0, -1) }, pole: { value: orient(equatorial(192.86, 27.13)) },
-    dawn: { value: 0 }, night: { value: 1 },
+    dawn: { value: 0 }, night: { value: 1 }, rise: { value: 0 }, sunAt: { value: new Vector3(0, 0, -1) },
   };
   private stars?: Points;
   private moon = moonMesh();
   private moonGlow = glow('#9FC1DB', 4.2, 0.3);
-  private ridges = [ridge(230, 4, 34, 5), ridge(170, -8, 30, 17)];
+  private mist = { value: new Color('#FFD2A6') };
+  /** Far, middle, and a near one that only the morning shows. */
+  private ridges = [
+    ridge(230, 4, 34, 5, this.uniforms.rise, this.mist),
+    ridge(170, -8, 30, 17, this.uniforms.rise, this.mist),
+    ridge(132, -14, 22, 29, this.uniforms.rise, this.mist),
+  ];
   private shooting: Mesh;
   /** Direction of the moon from the first stop, and that camera's heading. */
   private moonHome = new Vector3(0.5, 0.1, -0.85);
@@ -340,8 +380,13 @@ export class Sky {
     this.key.position.copy(target).addScaledVector(dir, 60);
     this.key.target.updateMatrixWorld();
 
-    const sunAz = azimuth + 0.42;
+    // Sunrise from here on. The sun keeps to one side of the frame, low over the ridges.
+    const rise = ramp(0.5, 0.78, dawn);
+    u.rise.value = rise;
+    const halfWidth = Math.atan(Math.tan((camera.fov * DEG) / 2) * camera.aspect);
+    const sunAz = azimuth + 0.42 * (1 - rise) + halfWidth * (camera.aspect < 1 ? 0.45 : -0.42) * rise;
     u.sunDir.value.set(Math.sin(sunAz), 0, Math.cos(sunAz));
+    u.sunAt.value.set(Math.sin(sunAz), camera.aspect < 1 ? 0.088 : 0.048, Math.cos(sunAz)).normalize();
 
     const moonDir = this.moonHome.clone().applyAxisAngle(new Vector3(0, 1, 0), azimuth - this.homeAzimuth);
     // A constant size on screen: about 34 px at 900 tall.
@@ -351,14 +396,20 @@ export class Sky {
     this.moon.lookAt(camera.position);
     this.moonGlow.position.copy(camera.position).addScaledVector(moonDir, 396);
     this.moonGlow.scale.setScalar(size * 6);
-    (this.moon.material as MeshBasicMaterial).opacity = 0.25 + night * 0.75;
+    // The morning washes the moon out altogether.
+    (this.moon.material as MeshBasicMaterial).opacity = (0.25 + night * 0.75) * (1 - ramp(0.55, 0.75, dawn));
+    this.moon.visible = dawn < 0.75;
     this.moonGlow.material.opacity = 0.3 * night;
 
     this.ridges.forEach((m, i) => {
       const c = (m.material as MeshBasicMaterial).color;
       c.copy(u.below.value).lerp(u.horizon.value, i === 0 ? 0.45 : 0.12);
-      if (i === 1) c.multiplyScalar(0.9);
+      if (i > 0) c.multiplyScalar(0.9);
+      // Morning: each nearer layer is darker and greener, and all sit lower for the sky.
+      if (rise > 0) c.lerp(new Color(['#D98C7C', '#A9756E', '#6E6B66'][i]), rise);
+      m.position.y = -rise * [13, 9, 3][i];
     });
+    this.ridges[2].visible = rise > 0.02;
 
     if (this.stars) {
       const m = this.stars.material as ShaderMaterial;

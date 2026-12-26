@@ -56,11 +56,18 @@ export function terraceDistance(t: Terrace, x: number, z: number): number {
 
 export interface PathPoint { p: Vector3; tangent: Vector3; leg: number }
 
+/** Where the path meets a terrace: downhill (1) or uphill (-1), however the terrace is turned. */
+function entry(t: Terrace, side: 1 | -1): Vector3 {
+  const a = Math.atan2(t.position.x, t.position.z);
+  const reach = Math.abs(Math.cos(t.yaw - a)) * t.width / 2 + Math.abs(Math.sin(t.yaw - a)) * t.depth / 2;
+  return new Vector3(side * (reach + 0.2), 0, 1.2).applyAxisAngle(new Vector3(0, 1, 0), a).add(t.position);
+}
+
 function legPoints(i: number): PathPoint[] {
   const a = terraces[i];
   const b = terraces[i + 1];
-  const start = toWorld(a, new Vector3(a.width / 2 + 0.2, 0, 1.2));
-  const end = toWorld(b, new Vector3(-b.width / 2 - 0.2, 0, 1.2));
+  const start = entry(a, 1);
+  const end = entry(b, -1);
   const r0 = Math.hypot(start.x, start.z);
   const r1 = Math.hypot(end.x, end.z);
   const a0 = Math.atan2(start.x, start.z);
@@ -323,8 +330,8 @@ const STANCES: [StopId, V3[]][] = [
   ['workshop', [[0, 8.4, 29], [-3, 9.5, 35], ...bayStances]],
   ['tools', simple],
   ['camp', simple],
-  ['lookout', simple],
-  ['pitch', [[0, 8, 27], [0, 10, 40]]],
+  ['lookout', [[-3.9, 5.8, 15], [4.5, 5.8, 13], [0, 7, 22]]],
+  ['pitch', [[0, 6, 18], [0, 8, 28], [-5, 6, 13]]],
 ];
 
 function sightLines(): Sight[] {

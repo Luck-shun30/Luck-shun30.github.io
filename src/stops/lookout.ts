@@ -1,13 +1,339 @@
-/** Not furnished yet: replace the body of build() (see kit.ts and dome.ts). */
-import { Group } from 'three';
+/**
+ * A rock ledge over the valley, with the sunrise behind it: a trail signpost with
+ * two swinging arms, the trophy plinth, and eight standing stones in two rows.
+ * Everything is laid out facing +Z, the camera's side.
+ */
+import { BufferGeometry, Group, Object3D, Shape, Vector3 } from 'three';
 import * as kit from '../kit.ts';
-import { terrace } from '../path.ts';
-import { placeholderFaces } from '../placeholder.ts';
-import type { Stop } from '../types.ts';
+import { FIVES_X, FOURS_X, PLINTH_X, POST_X, STONES_X } from '../views/lookout.ts';
+import type { Frame, Stop } from '../types.ts';
+import { arch, Faces, frame, slab } from './lookout-parts.ts';
+
+const P = kit.P;
+const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+
+const ARM_W = 4.1;
+const ARM_H = 1.56;
+/** How far an arm is turned away before it swings to face you. */
+const REST = 0.2;
+const STONE = '#B9C4CA';
+
+/** Faces of the stones, left to right: fives, then fours. */
+const FIVES = ['ap-statistics', 'ap-macroeconomics', 'ap-microeconomics', 'ap-english-language'];
+const FOURS = ['ap-calculus-bc', 'ap-physics-1', 'ap-computer-science-a', 'ap-biology'];
+
+/* ---------------------------------------------------------------- stones */
+
+interface Set_ { object: Group; anchors: Map<string, Object3D>; title: Object3D; glints: Vector3[] }
+
+/** One standing stone, base centred at x, y, z. */
+function stone(out: BufferGeometry[], faces: Faces, parent: Object3D, x: number, y: number, z: number, rng: kit.Rng): Object3D {
+  const w = 1.8;
+  const h = 1.86;
+  const tilt = (rng() - 0.5) * 0.02;
+  const body = rng() < 0.5 ? '#7E8F98' : '#8B989B';
+  out.push(kit.place(slab(arch(w, h + rng() * 0.08, 0.28 + rng() * 0.08), 0.52, body, rng, 0.09), { x, y: y + h / 2, z, rz: tilt }));
+  // Footing stones, uneven, and moss creeping over one shoulder.
+  for (const s of [-1, 1]) {
+    out.push(kit.place(kit.rock(0.16 + rng() * 0.12, rng, rng() < 0.5 ? P.rock : '#77858A'), { x: x + s * (0.6 + rng() * 0.26), y: y + 0.04, z: z + 0.24 + rng() * 0.08, ry: rng() * 6 }));
+  }
+  const side = rng() < 0.5 ? -1 : 1;
+  for (let i = 0; i < 4; i++) {
+    out.push(kit.place(kit.ball(0.07 + rng() * 0.07, rng() < 0.5 ? P.moss : '#6C9457', rng, 1, 0.6), {
+      x: x + side * (0.86 - i * 0.13 + rng() * 0.05), y: y + h - 0.3 + i * 0.09, z: z + 0.1 + rng() * 0.16,
+    }));
+  }
+  if (rng() < 0.7) out.push(...kit.placeAll(kit.tuft(rng), { x: x + (rng() - 0.5) * 1.4, y, z: z + 0.42 }));
+  return faces.add(parent, x, y + h / 2 - 0.02, z + 0.268, 1.62, 1.6, arch(1.62, 1.6, 0.22));
+}
+
+/** A shelf of piled boulders that lifts the back row clear of the front one. */
+function ledge(x: number, width: number, height: number, z: number, rng: kit.Rng): BufferGeometry[] {
+  const out = [kit.place(kit.box(width, 0.24, 0.95, '#748389', rng, 0.11), { x, y: height - 0.11, z })];
+  for (let y = 0.25; y < height - 0.25; y += 0.48) {
+    for (let bx = x - width / 2 + 0.35 + rng() * 0.3; bx < x + width / 2 - 0.2; bx += 0.55 + rng() * 0.25) {
+      out.push(kit.place(kit.rock(0.34 + rng() * 0.1, rng, rng() < 0.5 ? '#53636A' : P.rock), { x: bx, y, z: z - 0.1, ry: rng() * 6 }));
+    }
+  }
+  return out;
+}
+
+/** The small "AP exams" board on two pegs above the stones. */
+function titleBoard(out: BufferGeometry[], faces: Faces, parent: Object3D, x: number, y: number, z: number, rng: kit.Rng): Object3D {
+  out.push(...frame(x, y, z, 2.1, 0.68, rng));
+  for (const s of [-1, 1]) out.push(kit.place(kit.cylinder(0.07, 0.75, P.timberDark, rng, 8), { x: x + s * 0.7, y: y - 0.7, z: z - 0.06 }));
+  return faces.add(parent, x, y, z + 0.0, 2.1, 0.68);
+}
+
+function stones(portrait: boolean): Set_ {
+  const rng = kit.seeded(portrait ? 612 : 611);
+  const object = new Group();
+  const wood: BufferGeometry[] = [];
+  const faces = new Faces();
+  const titles = new Faces();
+  const anchors = new Map<string, Object3D>();
+  const glints: Vector3[] = [];
+  const put = (id: string, x: number, y: number, z: number) => {
+    anchors.set(id, stone(wood, faces, object, x, y, z, rng));
+    glints.push(V(x + 0.62, y + 1.6, z + 0.35));
+  };
+  let title: Object3D;
+  if (!portrait) {
+    FIVES.forEach((id, i) => put(id, STONES_X + (i - 1.5) * 1.9, 0.12, 1.0));
+    wood.push(...ledge(STONES_X, 7.7, 2.02, -0.8, rng));
+    FOURS.forEach((id, i) => put(id, STONES_X + (i - 1.5) * 1.9, 2.02, -0.8));
+    title = titleBoard(wood, titles, object, STONES_X, 4.55, -0.85, rng);
+  } else {
+    for (const [ids, x] of [[FIVES, FIVES_X], [FOURS, FOURS_X]] as const) {
+      // Read across the top row first, then the bottom.
+      wood.push(...ledge(x, 3.8, 2.14, -0.2, rng));
+      ids.forEach((id, i) => put(id, x + (i % 2 ? 0.93 : -0.93), i < 2 ? 2.14 : 0.12, i < 2 ? -0.2 : 1.1));
+    }
+    title = titleBoard(wood, titles, object, FIVES_X, 4.65, -0.25, rng);
+  }
+  object.add(kit.mesh(wood), faces.mesh(STONE), titles.mesh('#EEDFBE'));
+  return { object, anchors, title, glints };
+}
+
+/* ---------------------------------------------------------------- signpost */
+
+/** A thick carved arrow plank pointing right, its pivot at the origin. */
+function arm(rng: kit.Rng): { object: Group; anchor: Object3D } {
+  const object = new Group();
+  const x0 = 0.12;
+  const x1 = x0 + ARM_W + 0.24;
+  const h = ARM_H / 2 + 0.13;
+  const plank = new Shape();
+  plank.moveTo(x0, -h);
+  plank.lineTo(x1, -h);
+  plank.quadraticCurveTo(x1 + 0.2, -h * 0.8, x1 + 0.62, 0);
+  plank.quadraticCurveTo(x1 + 0.2, h * 0.8, x1, h);
+  plank.lineTo(x0, h);
+  plank.closePath();
+  const wood = [slab(plank, 0.26, P.timber, rng, 0.07)];
+  // Iron straps and pegs where it meets the post.
+  for (const y of [-h + 0.14, h - 0.14]) wood.push(kit.place(kit.cylinder(0.05, 0.06, P.ink, rng, 8), { x: x0 + 0.05, y, z: 0.14, rx: Math.PI / 2 }));
+  wood.push(kit.place(kit.ball(0.09, P.cream, rng, 1), { x: x1 + 0.22, z: 0.13 }));
+  // Routed lines above and below the words.
+  for (const y of [-1, 1]) wood.push(kit.place(kit.box(ARM_W - 0.3, 0.035, 0.03, '#D9AE78', rng, 0.012), { x: x0 + 0.1 + ARM_W / 2, y: y * (ARM_H / 2 - 0.08), z: 0.155 }));
+  object.add(kit.mesh(wood));
+  const faces = new Faces();
+  const anchor = faces.add(object, x0 + 0.1 + ARM_W / 2, 0, 0.142, ARM_W, ARM_H);
+  object.add(faces.mesh('#5A3322'));
+  return { object, anchor };
+}
+
+function signpost(rng: kit.Rng): BufferGeometry[] {
+  const out = [
+    kit.place(kit.cylinder(0.2, 5.9, P.timberDark, rng, 10, 0.07), { x: POST_X, y: 2.95, z: -0.3 }),
+    kit.place(kit.lathe([[0.001, 0], [0.27, 0], [0.2, 0.14], [0.001, 0.34]], 8, P.barn, rng), { x: POST_X, y: 5.9, z: -0.3 }),
+  ];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05;
+    out.push(kit.place(kit.rock(0.28 + rng() * 0.12, rng, rng() < 0.5 ? P.rock : P.rockLight), { x: POST_X + Math.cos(a) * 0.42, y: 0.12, z: -0.3 + Math.sin(a) * 0.42, ry: rng() * 6 }));
+  }
+  return out;
+}
+
+/** Stacked stone plinth with a dressed block for the words. */
+function plinth(rng: kit.Rng): BufferGeometry[] {
+  const x = PLINTH_X;
+  const out = [
+    kit.place(kit.box(3.3, 0.34, 1.5, P.rock, rng, 0.14), { x, y: 0.12, z: 0.1 }),
+    kit.place(kit.box(2.86, 2.16, 0.9, P.rockLight, rng, 0.12), { x, y: 1.36, z: -0.02 }),
+    kit.place(kit.box(3.14, 0.26, 1.2, '#9AAAB2', rng, 0.1), { x, y: 2.57, z: 0.02 }),
+    kit.place(kit.box(1.5, 0.18, 0.85, P.rock, rng, 0.07), { x, y: 2.78, z: 0 }),
+  ];
+  for (const s of [-1, 1]) {
+    out.push(kit.place(kit.ball(0.22, P.moss, rng, 1, 0.45), { x: x + s * 1.3, y: 2.7, z: 0.3 }));
+    out.push(...kit.placeAll(kit.tuft(rng), { x: x + s * 1.75, z: 0.8 }));
+  }
+  return out;
+}
+
+/** A chunky two-handled cup on a dark foot, base at the origin. */
+function trophy(rng: kit.Rng): BufferGeometry[] {
+  const gold = '#D29A45';
+  const out = [
+    kit.place(kit.box(0.86, 0.24, 0.6, P.ink, rng, 0.07), { y: 0.12 }),
+    kit.place(kit.box(0.4, 0.1, 0.02, P.cream, rng, 0.008), { y: 0.12, z: 0.31 }),
+    kit.lathe([[0.001, 0.24], [0.34, 0.24], [0.32, 0.32], [0.13, 0.4], [0.09, 0.56], [0.16, 0.62], [0.11, 0.68], [0.34, 0.78], [0.52, 1.02], [0.6, 1.42], [0.65, 1.46], [0.65, 1.53], [0.55, 1.53], [0.5, 1.42], [0.001, 1.34]], 18, gold, rng),
+  ];
+  for (const s of [-1, 1]) out.push(kit.place(kit.torus(0.27, 0.07, gold, rng, Math.PI * 1.25, 18), { x: s * 0.6, y: 1.14, rz: s > 0 ? -Math.PI * 0.62 : Math.PI * 0.37 }));
+  // A star on the bowl, both sides.
+  for (const s of [-1, 1]) {
+    const star = new Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      const r = i % 2 ? 0.08 : 0.18;
+      if (i) star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      else star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    out.push(kit.place(slab(star, 0.07, P.cream, rng, 0.015), { y: 1.14, z: s * 0.56 }));
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- around */
+
+function flower(x: number, z: number, hex: string, rng: kit.Rng): BufferGeometry[] {
+  const h = 0.22 + rng() * 0.2;
+  const out = [kit.place(kit.cylinder(0.018, h, '#5E8450', rng, 5, 0.005), { x, y: h / 2, z })];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.256 + x;
+    out.push(kit.place(kit.ball(0.05, hex, rng, 0, 0.55), { x: x + Math.cos(a) * 0.06, y: h, z: z + Math.sin(a) * 0.06 }));
+  }
+  out.push(kit.place(kit.ball(0.035, P.cream, rng, 0), { x, y: h + 0.02, z }));
+  return out;
+}
+
+function around(rng: kit.Rng): BufferGeometry[] {
+  const out: BufferGeometry[] = [];
+  // Rail along the drop, behind everything.
+  const posts: Vector3[] = [];
+  for (let i = 0; i <= 10; i++) posts.push(V(-9.6 + i * 1.92, 0, -4.35 + Math.abs(i - 5) * 0.07));
+  out.push(...kit.ropeFence(posts, rng, 0.95));
+  // Coin binoculars looking out over the valley.
+  const bx = -0.55;
+  const bz = -3.5;
+  out.push(
+    kit.place(kit.cylinder(0.34, 0.14, P.ink, rng, 12), { x: bx, y: 0.07, z: bz }),
+    kit.place(kit.cylinder(0.11, 1.3, P.sky, rng, 10), { x: bx, y: 0.75, z: bz }),
+    kit.place(kit.box(0.34, 0.3, 0.24, P.sky, rng, 0.1), { x: bx, y: 1.5, z: bz }),
+    kit.place(kit.box(0.09, 0.13, 0.04, P.ink, rng, 0.015), { x: bx, y: 1.5, z: bz + 0.13 }),
+  );
+  for (const s of [-1, 1]) {
+    out.push(
+      kit.place(kit.cylinder(0.17, 0.62, '#3E7699', rng, 12, 0.06), { x: bx + s * 0.19, y: 1.76, z: bz - 0.05, rx: -Math.PI / 2 }),
+      kit.place(kit.cylinder(0.19, 0.1, P.cream, rng, 12, 0.03), { x: bx + s * 0.19, y: 1.76, z: bz - 0.38, rx: -Math.PI / 2 }),
+      kit.place(kit.cylinder(0.11, 0.14, P.ink, rng, 10, 0.03), { x: bx + s * 0.19, y: 1.76, z: bz + 0.3, rx: -Math.PI / 2 }),
+    );
+  }
+  // Pennant.
+  const pennant = new Shape();
+  pennant.moveTo(0, 0.36);
+  pennant.lineTo(1.35, 0);
+  pennant.lineTo(0, -0.36);
+  pennant.closePath();
+  out.push(
+    kit.place(kit.cylinder(0.075, 4.3, P.cream, rng, 8), { x: 10, y: 2.15, z: -2.6 }),
+    kit.place(kit.ball(0.14, P.barn, rng, 1), { x: 10, y: 4.38, z: -2.6 }),
+    kit.place(slab(pennant, 0.09, P.barn, rng, 0.025), { x: 10.05, y: 3.9, z: -2.6, ry: 0.25 }),
+  );
+  // Wildflowers in drifts, and grass.
+  const colors = [P.white, P.pink, '#7FB2D9', '#D9694F'];
+  const patches: [number, number][] = [[-7.8, 2.6], [-4.6, 2.2], [-2.2, 1.6], [-0.4, 2.9], [-6, -3], [2.6, -3.4], [6.4, -3.1], [3.6, 3.1], [6.4, 3.4], [-2.6, -1.8], [10, 1.6]];
+  patches.forEach(([px, pz], i) => {
+    for (let k = 0; k < 7; k++) out.push(...flower(px + (rng() - 0.5) * 1.3, pz + (rng() - 0.5) * 0.9, colors[(i + (k > 4 ? 1 : 0)) % 4], rng));
+    out.push(...kit.placeAll(kit.tuft(rng), { x: px + 0.5, z: pz - 0.2 }));
+  });
+  out.push(...kit.scatter(rng, 19.5, 8.5, 90, [[POST_X, 0, 1], [PLINTH_X, 0.3, 1.8], [STONES_X, 0.5, 3.9]]));
+  // The rock the ledge stands on, stepping down into the valley.
+  for (let i = 0; i < 150; i++) {
+    const a = rng() * Math.PI * 2;
+    const drop = rng();
+    const r = 1.1 + rng() * 0.9;
+    const k = 0.93 + drop * 0.16;
+    out.push(kit.place(kit.rock(r, rng, rng() < 0.3 ? P.rockLight : rng() < 0.6 ? '#4C5D63' : P.rock), {
+      x: Math.cos(a) * 10 * k, y: -1.6 - drop * 6.5, z: Math.sin(a) * 4.4 * k, ry: rng() * 6,
+    }));
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- stop */
 
 export function build(): Stop {
-  const { width, depth } = terrace('lookout');
-  const temp = placeholderFaces('lookout');
-  const dynamics = new Group().add(...temp.objects);
-  return { id: 'lookout', statics: kit.bareTerrace(width, depth, 204), dynamics, hotspots: [], boards: temp.boards };
+  const rng = kit.seeded(204);
+  const statics = [...signpost(rng), ...plinth(rng), ...around(rng)];
+  const dynamics = new Group();
+  const boards: Stop['boards'] = [];
+
+  // Title on top of the signpost; in portrait, a board over the trophy.
+  const title = (x: number, y: number, z: number, w: number, post: boolean) => {
+    const object = new Group();
+    const wood = frame(x, y, z, w, 0.92, kit.seeded(620));
+    if (!post) wood.push(...[-1, 1].map((s) => kit.place(kit.cylinder(0.075, 3.2, P.timberDark, undefined, 8), { x: x + s * w * 0.46, y: y - 1.9, z: z - 0.55 })));
+    const faces = new Faces();
+    const anchor = faces.add(object, x, y, z, w, 0.92);
+    object.add(kit.mesh(wood), faces.mesh('#EEDFBE'));
+    dynamics.add(object);
+    return { object, anchor, width: w, height: 0.92 };
+  };
+  boards.push({
+    element: '#lookout-title', ...title(POST_X, 5.72, -0.02, 4.3, true), cssWidth: 420,
+    portrait: { ...title(PLINTH_X, 5.15, -0.1, 3.05, false), cssWidth: 315 },
+  });
+
+  const faces = new Faces();
+  const plinthAnchor = faces.add(dynamics, PLINTH_X, 1.38, 0.445, 2.72, 2.02);
+  dynamics.add(faces.mesh('#E3C488'));
+  boards.push({ element: '#award-fbla', anchor: plinthAnchor, width: 2.72, height: 2.02, cssWidth: 270, portrait: { cssWidth: 285 } });
+
+  const cup = kit.mesh(trophy(kit.seeded(630)));
+  cup.position.set(PLINTH_X, 2.86, 0);
+  cup.scale.setScalar(0.98);
+  cup.rotation.y = 0.18;
+  dynamics.add(cup);
+
+  const arms = (['#arm-gpa', '#arm-act'] as const).map((element, i) => {
+    const a = arm(kit.seeded(640 + i));
+    a.object.position.set(POST_X, i ? 2.55 : 4.3, -0.22);
+    a.object.rotation.y = REST;
+    dynamics.add(a.object);
+    boards.push({ element, anchor: a.anchor, width: ARM_W, height: ARM_H, cssWidth: 385, portrait: { cssWidth: 385 } });
+    return a.object;
+  });
+
+  const land = stones(false);
+  const port = stones(true);
+  dynamics.add(land.object, port.object);
+  boards.push({
+    element: '#ap-title', object: land.object, anchor: land.title, width: 2.1, height: 0.68, cssWidth: 230,
+    portrait: { object: port.object, anchor: port.title, cssWidth: 200 },
+  });
+  for (const id of [...FIVES, ...FOURS]) {
+    boards.push({
+      element: `#${id}`, object: land.object, anchor: land.anchors.get(id)!, width: 1.62, height: 1.56, cssWidth: 185,
+      portrait: { object: port.object, anchor: port.anchors.get(id)!, cssWidth: 160 },
+    });
+  }
+
+  // A stone catches the sun now and then.
+  const glint = kit.glow('#FFF4DA', 0.9, 0.9);
+  glint.visible = false;
+  dynamics.add(glint);
+
+  let spin = 0;
+  const armHover = [0, 0];
+  let dirty = false;
+  return {
+    id: 'lookout',
+    statics,
+    dynamics,
+    boards,
+    hotspots: [
+      { object: cup, control: '#award-fbla', onHover: (a) => { spin = a; dirty = true; } },
+      ...arms.map((object, i) => ({ object, control: ['#arm-gpa', '#arm-act'][i], onHover: (a: number) => { armHover[i] = a; dirty = true; } })),
+    ],
+    update(frame: Frame) {
+      let moving = dirty;
+      dirty = false;
+      arms.forEach((o, i) => { o.rotation.y = REST * (1 - armHover[i]); });
+      if (spin > 0 && !frame.reducedMotion) {
+        cup.rotation.y += frame.dt * spin * 1.4;
+        moving = true;
+      }
+      const set = frame.portrait ? port : land;
+      const phase = frame.time % 4.5;
+      const on = !frame.reducedMotion && frame.near > 0.5 && phase < 0.7;
+      if (on) {
+        glint.position.copy(set.glints[(Math.floor(frame.time / 4.5) * 3) % set.glints.length]);
+        glint.scale.setScalar(Math.sin((phase / 0.7) * Math.PI) * 0.8);
+      }
+      if (on || glint.visible) moving = true;
+      glint.visible = on;
+      return moving;
+    },
+  };
 }
