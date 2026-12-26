@@ -45,8 +45,10 @@ window.addEventListener('pointerdown', () => { pointerDown = true; }, true);
 window.addEventListener('pointerup', () => { window.setTimeout(() => { pointerDown = false; }); }, true);
 document.querySelector('main')!.addEventListener('focusin', (e) => {
   if (!engine || pointerDown) return;
-  const i = engine.keyOf(e.target as Element);
-  if (i >= 0 && i !== engine.currentKey()) engine.scrollToKey(i);
+  const element = e.target as Element;
+  if (engine.showing(element)) return;
+  const i = engine.viewOf(element);
+  if (i >= 0) engine.scrollToView(i);
 });
 
 // After the first paint.

@@ -29,7 +29,9 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+/* No page scroll bar; wheel, touch and keys still scroll. Dialogs keep theirs. */
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 body {
@@ -92,25 +94,43 @@ button:active, .button:active { transform: translateY(2px); box-shadow: 0 1px 0 
 .menu a { display: block; padding: 9px 20px; font: 700 18px var(--head); text-decoration: none; }
 .menu a:hover { background: #e6d3ac; }
 
+/* ---------- faces: the surfaces text sits on ---------- */
+.face { border-radius: var(--r-sign); padding: 22px 26px; color: var(--ink); background: var(--cream); }
+.face > :last-child { margin-bottom: 0; }
+.face p { margin-bottom: 0.55em; line-height: 1.42; }
+.face h3 { margin-bottom: 0.3em; }
+.face ol { padding-left: 1.3em; margin-bottom: 0.7em; }
+.lead { font-size: 21px; line-height: 1.34; }
+.face p.lead { line-height: 1.34; }
+.metric { font: 800 2.1em/1.05 var(--head); white-space: nowrap; }
+
+/* The routed line, inset from the edge, like a trail sign. */
+.sign { box-shadow: inset 0 0 0 7px var(--cream), inset 0 0 0 8.5px #a8623a8c; }
+.chalk { background: #243b34; color: #f6f5ea; }
+.poster { background: #f7efd9; }
+.phone { background: #101c27; color: #f4f7f9; }
+.label { background: #fbf5e4; }
+.tag { background: #efd9a8; }
+.canvas { background: #e8d8b4; }
+.stone { background: #b9c4ca; color: #0e1820; text-shadow: 0 1px 0 #ffffff80; }
+.plinth { background: #e3c488; }
+.arm { background: #5a3322; color: #fbefd6; }
+.scoreboard { background: #16362f; color: #f6f1de; }
+
+.actions, .links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.actions a:not(.button), .links a, .tag a, .case a:not(.button) { font-weight: 700; min-height: 32px; display: inline-flex; align-items: center; }
+
 /* ---------- plain page (no 3D, no script) ---------- */
 main { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 72px 20px 48px; }
 .stop { padding: 28px 0; scroll-margin-top: 0; }
-.sign, .notes li, .tools li, .arms li, #pitch-note {
-  background: var(--cream);
-  color: var(--ink);
-  border-radius: var(--r-sign);
-  padding: 24px 28px;
-  /* The routed line, inset from the edge. */
-  box-shadow: inset 0 0 0 7px var(--cream), inset 0 0 0 8.5px #a8623a8c;
-}
-.sign > :last-child, .notes li > :last-child, .tools li > :last-child, .arms li > :last-child { margin-bottom: 0; }
-.sign p { font-size: 18px; }
-.lead { font-size: 21px; line-height: 1.4; }
-.actions, .links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-.actions a:not(.button), .links a, .tools a, .case a:not(.button) { font-weight: 700; min-height: 32px; display: inline-flex; align-items: center; }
-.notes, .tools, .arms { list-style: none; padding: 0; display: grid; gap: 14px; margin-top: 14px; }
-.bay { margin-bottom: 14px; }
-.spot { margin-top: 16px; }
+.stop > .face, .stop > ul { margin: 0 0 14px; }
+h2.face { display: inline-block; padding: 12px 22px; }
+h3.face { display: inline-block; padding: 8px 18px; }
+#ap-scores { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+#ap-scores li { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14px 8px; }
+#ap-scores .metric { font-size: 46px; }
+.spot { margin-top: 2px; }
+html:not(.world) #ball-button { display: none; }
 
 /* ---------- dialogs ---------- */
 dialog {
@@ -146,92 +166,57 @@ dialog form { margin-top: 18px; }
 .world #scene { display: block; }
 .world body { background: #16303f; }
 .world main { max-width: none; margin: 0; padding: 0; pointer-events: none; }
-.world main :is(a, button, li, .sign, #pitch-note, h2, h3, p) { pointer-events: auto; }
+/* Sections are only scroll distance; the engine sets their height. */
+.world .stop { padding: 0; }
 .world #dome-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.world #ap-scores { display: block; margin: 0; }
 
-.world .stop {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 190vh;
-  min-height: 190svh;
-  padding: 20vh 32px 32px;
-}
-.world #dome { min-height: 165vh; min-height: 165svh; padding-top: 0; }
-.world #pitch { min-height: 150vh; min-height: 150svh; }
-.world .stop-long { min-height: 520vh; min-height: 520svh; }
-.world .stop > :is(.sign:not(.on-board), .notes, .tools, .arms, #pitch-note, h2:not(.on-board)) { width: min(400px, 100%); margin-left: 0; }
-.world .stop > h2:not(.on-board) { background: var(--cream); color: var(--ink); border-radius: var(--r-sign); padding: 14px 24px; }
-
-/* Stop-level controls stay at the foot of the screen while their stop is up. */
-.world .spot {
-  position: sticky;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  align-self: center;
-  margin-top: auto;
-}
-.world #dome .spot { margin-top: calc(100svh - 72px); }
-
-/* On a board in the scene (wide screens). */
-.world .on-board.board {
+/* Fixed to a surface in the scene: placed by matrix3d, so never move it in CSS. */
+.world .on-board {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 2;
   margin: 0;
   transform-origin: 0 0;
+  overflow: hidden;
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+.world .on-board.off { opacity: 0; pointer-events: none; }
+.world .on-board.off * { pointer-events: none; }
+.world .face.on-board {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  overflow: hidden;
+  justify-content: safe center;
   border-radius: 4px;
-  padding: 20px 30px;
-  box-shadow: inset 0 0 0 9px var(--cream), inset 0 0 0 10.5px #a8623a8c;
-  background: var(--cream);
-  color: var(--ink);
+  padding: 14px 20px;
+  font-size: 18px;
+  /* The 3D object is the surface. */
+  background: transparent;
+  text-shadow: none;
 }
-.world .board.sign p { margin-bottom: 0.55em; font-size: 18px; line-height: 1.42; }
-.world .board.sign .lead { font-size: 21px; line-height: 1.34; }
-.world .board .actions { margin: 4px 0 0; }
-.world .board.bay button { align-self: flex-start; }
-.world .board.bay h3 { margin-bottom: 0.3em; font-size: 34px; }
-.world h2.on-board.board { align-items: center; font-size: 46px; padding: 0; text-align: center; }
-.world .board.bay.far { align-items: center; text-align: center; padding: 8px; }
-.world .board.bay.far > :not(h3) { visibility: hidden; position: absolute; }
-.world .board.bay.far h3 { font-size: 58px; margin: 0; }
-.world .on-board.off { opacity: 0; pointer-events: none; }
-.world .on-board.off * { pointer-events: none; }
+.world .face.on-board > * { flex-shrink: 0; }
+.world .on-board.sign { box-shadow: inset 0 0 0 1.5px #a8623a8c; }
+.world .on-board.stone { text-shadow: 0 1px 0 #ffffff80; align-items: center; text-align: center; }
+.world .on-board .actions { margin: 4px 0 0; }
+.world .on-board > button, .world .on-board > .button { align-self: flex-start; }
+.world .on-board h2 { font-size: 38px; }
+.world .on-board h3 { font-size: 30px; }
+.world h2.face.on-board, .world h3.face.on-board { align-items: center; text-align: center; padding: 0 6px; font-size: 44px; }
+.world h3.face.on-board { font-size: 30px; }
+.world .stone .metric { font-size: 46px; }
+/* A placeholder sign is cream whatever surface the face will get. */
+.world .face.on-board.temp { color: var(--ink); }
+/* A plaque's button fills it. */
+.world .spot.on-board { display: flex; padding: 6px 12px; min-height: 0; text-align: center; box-shadow: inset 0 0 0 3px var(--lamp); }
 
-/* Narrow screens: signs become cards in the lower part of the screen. */
+@media (orientation: portrait) {
+  .world .face.on-board { padding: 12px 18px; }
+  .world h2.face.on-board { font-size: 32px; }
+  .world .on-board h3 { font-size: 28px; }
+}
 @media (max-width: 759.98px) {
   body { font-size: 17px; }
-  .sign, .notes li, .tools li, .arms li, #pitch-note { padding: 20px 22px; }
-  .world .stop { padding: 62svh 14px 24px; }
-  .world #dome, .world .stop-long { padding-top: 0; }
-  .world .stop > :is(.sign:not(.on-board), .notes, .tools, .arms, #pitch-note, h2:not(.on-board)) { width: 100%; }
-  .world #dome .spot { margin-top: 0; position: fixed; bottom: auto; top: 62%; left: 50%; translate: -50% 0; transition: opacity 0.2s; white-space: nowrap; font-size: 16px; }
-  .world #dome:has(.card.off) .spot { opacity: 0; pointer-events: none; }
-  .world #pitch .spot { position: static; margin-top: 16px; }
-  .world .on-board.card {
-    position: fixed;
-    z-index: 2;
-    left: 10px;
-    right: 10px;
-    bottom: max(10px, env(safe-area-inset-bottom));
-    margin: 0;
-    max-height: 44vh;
-    max-height: 44svh;
-    overflow: auto;
-    background: var(--cream);
-    color: var(--ink);
-    border-radius: var(--r-sign);
-    padding: 20px 22px;
-    box-shadow: inset 0 0 0 7px var(--cream), inset 0 0 0 8.5px #a8623a8c, 0 12px 30px #06101a66;
-    transition: opacity 0.2s, translate 0.2s;
-  }
-  .world h2.on-board.card { text-align: center; font-size: 36px; top: max(72px, env(safe-area-inset-top)); bottom: auto; left: 70px; right: 70px; padding: 14px; }
-  .world .on-board.card.off { opacity: 0; translate: 0 12px; pointer-events: none; }
-  .world .card.sign p { font-size: 17px; margin-bottom: 0.5em; }
-  .world .card.sign .lead { font-size: 19px; }
-  .world .card h3 { font-size: 28px; }
 }

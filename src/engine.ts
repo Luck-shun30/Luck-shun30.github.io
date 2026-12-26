@@ -1,15 +1,20 @@
 /** The 3D world: renderer, camera, loop and wiring. Loaded after the HTML has painted. */
 import {
-  ACESFilmicToneMapping, Group, Mesh, Object3D, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Sprite,
+  ACESFilmicToneMapping, Group, Mesh, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Sprite,
   Vector3, WebGLRenderer,
 } from 'three';
 import { applyAO } from './ao.ts';
-import { Boards, isNarrow } from './boards.ts';
+import { Boards } from './boards.ts';
+import { fitPose } from './fit.ts';
 import { Hotspots } from './hotspots.ts';
 import { GROUND_MESHES } from './hill.ts';
 import { paintMaterial, type LampData } from './kit.ts';
+import { buildLife } from './life.ts';
 import { NameStars } from './name.ts';
-import { dawnAt, keyPose, keys, measureRests, poseAt, progressAt, terrace, type Pose, type Rest } from './path.ts';
+import {
+  basePose, dawnAt, measureRests, newPose, PER_VIEW, poseAt, progressAt, stopAt, terrace, terraces, viewList,
+  type PathView, type Pose, type Rest,
+} from './path.ts';
 import { loadStars, Sky } from './sky.ts';
 import type { Frame, StopId } from './types.ts';
 import { buildWorld } from './world.ts';
@@ -17,13 +22,18 @@ import { buildWorld } from './world.ts';
 const MAX_RATIO = 1.75;
 const LIGHTS = 3;
 const SMOOTH = 0.25;
+/** Frames are drawn at full rate for this long after the visitor last did anything. */
+const BUSY_MS = 1000;
+/** Otherwise ambient motion is drawn no more often than this (30fps). */
+const IDLE_MS = 1000 / 30 - 4;
 
 export interface Engine {
   react(control: HTMLElement): number;
-  /** Index of the key a section or bay belongs to. */
-  keyOf(element: Element): number;
-  scrollToKey(i: number): void;
-  currentKey(): number;
+  /** Index of the view that shows an element, or -1. */
+  viewOf(element: Element): number;
+  scrollToView(i: number): void;
+  /** True if the current view already shows the element. */
+  showing(element: Element): boolean;
 }
 
 export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
@@ -69,7 +79,6 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   });
 
   const groups = new Map<StopId, Group>();
-  const signs: Object3D[] = [];
   for (const stop of world.stops) {
     const t = terrace(stop.id);
     const g = new Group();
@@ -78,10 +87,9 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     g.add(stop.dynamics);
     scene.add(g);
     groups.set(stop.id, g);
-    stop.dynamics.traverse((o) => {
-      if (o.userData.signboard) signs.push(o);
-    });
   }
+  const life = buildLife();
+  scene.add(life.object);
   scene.updateMatrixWorld(true);
 
   interface Lamp { data: LampData; position: Vector3; glow?: Sprite }
@@ -99,10 +107,19 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   });
 
   const camera = new PerspectiveCamera(35, 1, 0.5, 2000);
-  const pose: Pose = { position: new Vector3(), target: new Vector3(), fov: 35 };
+  const pose = newPose();
   const name = new NameStars(stars);
 
+  let portrait = window.innerWidth < window.innerHeight;
+  let views: PathView[] = viewList(portrait);
+  /** Each view's stance, fitted to the window. */
+  let poses: Pose[] = [];
   let rests: Rest[] = [];
+  /** The fact the visitor is on, kept across resizes and rotation. */
+  let fact = '';
+  let lastInput = -BUSY_MS;
+  let ambient = false;
+  let lastDraw = 0;
   let width = 0;
   let height = 0;
   let ratio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
@@ -111,51 +128,93 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   const markDirty = () => { dirty = true; };
 
   const measure = () => {
-    rests = measureRests(document, window.innerHeight, window.scrollY);
+    rests = measureRests(document, views, window.scrollY);
     markDirty();
   };
 
   const boards = new Boards(world.stops.flatMap((s) => s.boards.map((board) => ({ board, stop: s.id }))));
   const hotspots = new Hotspots(world.stops.flatMap((s) => s.hotspots), camera, markDirty);
 
+  const viewIndex = () => Math.round(progressAt(window.scrollY, rests));
+
+  const jumpTo = (i: number) => {
+    window.scrollTo({ top: rests[i].from + 1, behavior: 'instant' });
+    u = i;
+    velocity = 0;
+    markDirty();
+  };
+
   let starsAdded = false;
+  let shape = '';
   const resize = () => {
+    // The stop the visitor was on, before the list or the layout changes.
+    const was = rests.length ? views[viewIndex()] : undefined;
     width = document.documentElement.clientWidth;
     height = window.innerHeight;
+    portrait = width < height;
+    views = viewList(portrait);
+    for (const t of terraces) {
+      const count = views.filter((v) => v.stop === t.id).length;
+      document.getElementById(t.id)!.style.minHeight = `${count * PER_VIEW[portrait ? 'port' : 'land']}svh`;
+    }
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    // The name and moon are composed for the first stop at this shape.
-    const home = keyPose(0, camera.aspect);
-    camera.position.copy(home.position);
-    camera.fov = home.fov;
-    camera.lookAt(home.target);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    name.layout(camera, width, height, width < 760 ? 74 : 0);
-    sky.placeMoon(camera, camera.aspect < 1 ? 0.7 : 0.87, camera.aspect < 1 ? 0.42 : 0.3);
+
+    boards.prepare(portrait);
+    scene.updateMatrixWorld(true);
+    const scales = new Map<string, number>();
+    poses = views.map((view) => {
+      const boxes = boards.boxes(view);
+      const fit = fitPose(basePose(view, camera.aspect), boxes, width, height);
+      boxes.forEach((box, i) => scales.set(box.id, Math.min(fit.scales[i], scales.get(box.id) ?? Infinity)));
+      return fit.pose;
+    });
+    boards.settle(scales);
+
+    // The name and moon are composed for the first view at this shape.
+    aim(poses[0]);
+    name.layout(camera, width, height, portrait ? 74 : 0);
+    sky.placeMoon(camera, portrait ? 0.7 : 0.87, portrait ? 0.42 : 0.3);
     if (!starsAdded) {
       sky.setStars(stars, name.used);
       starsAdded = true;
     }
-    for (const s of signs) s.visible = !isNarrow();
     shadowDirty = true;
     measure();
+
+    // A phone's address bar also fires resize: only move if the layout did.
+    const next = `${width} ${portrait} ${document.documentElement.scrollHeight}`;
+    if (was && next !== shape) {
+      const i = views.findIndex((v) => v.stop === was.stop && v.faces.includes(fact));
+      jumpTo(i >= 0 ? i : views.findIndex((v) => v.stop === was.stop));
+    }
+    shape = next;
+  };
+
+  const aim = (p: Pose) => {
+    camera.position.copy(p.position);
+    camera.lookAt(p.target);
+    camera.fov = p.fov;
+    if (p.ox || p.oy) camera.setViewOffset(width, height, p.ox * width, p.oy * height, width, height);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
   };
   scene.add(name.group);
 
-  const keyOf = (element: Element) => {
-    const section = element.closest('section.stop');
-    if (!section) return -1;
-    const bay = element.closest('.bay');
-    const bayIndex = bay ? [...section.querySelectorAll('.bay')].indexOf(bay) : -1;
-    const i = keys.findIndex((k) => k.stop === section.id && k.bay === bayIndex);
-    return i >= 0 ? i : keys.findIndex((k) => k.stop === section.id);
+  const idsOf = (element: Element) => element.closest('.face, .spot')?.id ?? '';
+  const viewOf = (element: Element) => {
+    const id = idsOf(element);
+    const i = views.findIndex((v) => v.faces.includes(id));
+    return i >= 0 ? i : views.findIndex((v) => v.stop === element.closest('section.stop')?.id);
   };
-  const scrollToKey = (i: number) => {
+  const scrollToView = (i: number) => {
     window.scrollTo({ top: rests[i].from + 1, behavior: reduced.matches ? 'auto' : 'smooth' });
   };
 
+  let u = 0;
+  let velocity = 0;
   // `.world` changes the page layout, so it must be on before rests are measured.
   const root = document.documentElement;
   root.classList.add('world');
@@ -168,12 +227,17 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   window.addEventListener('resize', resize);
   new ResizeObserver(measure).observe(document.querySelector('main')!);
   window.addEventListener('scroll', markDirty, { passive: true });
+  for (const type of ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown', 'touchstart', 'touchmove']) {
+    window.addEventListener(type, () => { lastInput = performance.now(); }, { passive: true });
+  }
 
-  if (params.has('stop')) {
-    const bay = params.has('bay') ? Number(params.get('bay')) : -1;
-    const i = keys.findIndex((k) => k.stop === params.get('stop') && k.bay === bay);
+  // A link straight to a stop: the plain page scrolled before the sections grew.
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+  if (params.has('view')) {
+    const i = views.findIndex((v) => v.id === params.get('view'));
     if (i >= 0) window.scrollTo({ top: rests[i].from + 1, behavior: 'instant' });
   }
+  u = progressAt(window.scrollY, rests);
 
   const parallax = { x: 0, y: 0, tx: 0, ty: 0 };
   window.addEventListener('pointermove', (e) => {
@@ -182,8 +246,6 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     parallax.ty = e.clientY / height - 0.5;
   }, { passive: true });
 
-  let u = progressAt(window.scrollY, rests);
-  let velocity = 0;
   let last = performance.now();
   const began = last;
   let slow = 0;
@@ -230,55 +292,57 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
       shadowDirty = true;
     }
 
-    const dawn = dawnAt(u);
-    world.stops.forEach((stop) => {
-      const first = keys.findIndex((k) => k.stop === stop.id);
-      let near = 0;
-      for (let i = first; keys[i]?.stop === stop.id; i++) near = Math.max(near, 1 - Math.abs(u - i));
+    const dawn = dawnAt(u, views);
+    const active = views[Math.round(u)];
+    fact = views[Math.round(goal)].faces.includes(fact) ? fact : (views[Math.round(goal)].faces[0] ?? '');
+    const at = stopAt(u, views);
+    world.stops.forEach((stop, order) => {
+      const away = Math.abs(at - order);
       const group = groups.get(stop.id)!;
-      const visible = near > -1.2;
+      const visible = away < 2.2;
       if (group.visible !== visible) {
         group.visible = visible;
         shadowDirty = true;
       }
       if (!visible || !stop.update) return;
-      const frame: Frame = { time, dt, dawn, near: Math.max(0, near), reducedMotion };
+      const frame: Frame = { time, dt, dawn, near: Math.max(0, 1 - away), reducedMotion, view: active.id, portrait };
       if (stop.update(frame)) {
-        dirty = true;
+        ambient = true;
         shadowDirty = true;
       }
     });
 
-    poseAt(u, camera.aspect, pose);
-    camera.position.copy(pose.position);
-    camera.lookAt(pose.target);
+    poseAt(u, poses, pose);
+    aim(pose);
     camera.translateX(parallax.x * 0.7);
     camera.translateY(-parallax.y * 0.4);
     camera.lookAt(pose.target);
-    if (camera.fov !== pose.fov) {
-      camera.fov = pose.fov;
-      camera.updateProjectionMatrix();
-    }
     camera.updateMatrixWorld();
 
     const night = 1 - Math.max(0, Math.min(1, (dawn - 0.3) / 0.45));
-    if (name.update(time, u, night, ratio, reducedMotion)) dirty = true;
+    // The name drifts apart over the first stretch of the path.
+    if (name.update(time, u, night, ratio, reducedMotion)) ambient = true;
     // The sky also runs its shooting star, so it is asked every frame.
-    if (sky.update(camera, pose.target, dawn, time, ratio, height) && !reducedMotion) dirty = true;
+    if (sky.update(camera, pose.target, dawn, time, ratio, height) && !reducedMotion) ambient = true;
+    if (life.update({ time, dt, dawn, camera, view: active.id, faces: boards.rects(), reducedMotion })) ambient = true;
 
-    if (!dirty) {
+    if (!dirty && !(ambient && (now - lastInput < BUSY_MS || now - lastDraw >= IDLE_MS))) {
       wasBusy = false;
       return;
     }
     dirty = false;
+    ambient = false;
+    lastDraw = now;
+    // Faces first: a temporary surface must be in the frame that shows its text.
+    if (boards.update(camera, u, views, width, height)) shadowDirty = true;
 
     // Lend the real lights to the lamps nearest the view.
-    const key = keys[Math.round(u)];
     const near = lamps
       .map((l) => ({ l, d: l.position.distanceToSquared(pose.target) }))
       .sort((a, b) => a.d - b.d);
     const dim = 1 - dawn * 0.65;
-    const level = (d: LampData) => (d.bay === undefined || key.bay < 0 ? 1 : d.bay === key.bay ? 2.1 : 0.3) * (1 + (d.boost ?? 0));
+    const focused = lamps.some((l) => l.data.view === active.id);
+    const level = (d: LampData) => (!d.view || !focused ? 1 : d.view === active.id ? 2.1 : 0.3) * (1 + (d.boost ?? 0));
     for (const { l } of near) {
       if (l.glow) l.glow.material.opacity = (l.glow.userData.glow as number) * Math.min(1.4, level(l.data)) * dim;
     }
@@ -307,7 +371,6 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
 
     renderer.info.reset();
     renderer.render(scene, camera);
-    boards.update(camera, u);
 
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
@@ -350,16 +413,20 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
         stats,
         gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown',
         redraw: () => { dirty = true; shadowDirty = true; },
-        keyTops: () => rests.map((r) => r.from),
+        views: () => views.map((v) => ({ id: v.id, faces: v.faces })),
+        go: (id: string) => jumpTo(views.findIndex((v) => v.id === id)),
+        /** Scroll to the middle of the glide after view i. */
+        between: (i: number) => window.scrollTo({ top: (rests[i].to + rests[i + 1].from) / 2, behavior: 'instant' }),
+        faces: () => boards.report(),
       },
     });
   }
-  void document.fonts.ready.then(measure);
+  void document.fonts.ready.then(resize);
 
   return {
     react: (control) => hotspots.activate(control, reduced.matches),
-    keyOf,
-    scrollToKey,
-    currentKey: () => Math.round(progressAt(window.scrollY, rests)),
+    viewOf,
+    scrollToView,
+    showing: (element) => views[viewIndex()].faces.includes(idsOf(element)),
   };
 }

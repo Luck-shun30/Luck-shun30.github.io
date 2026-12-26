@@ -2,9 +2,12 @@
 import { Group } from 'three';
 import * as kit from '../kit.ts';
 import { terrace } from '../path.ts';
+import { placeholderFaces } from '../placeholder.ts';
 import type { Stop } from '../types.ts';
 
 export function build(): Stop {
   const { width, depth } = terrace('cabin');
-  return { id: 'cabin', statics: kit.bareTerrace(width, depth, 201), dynamics: new Group(), hotspots: [], boards: [] };
+  const temp = placeholderFaces('cabin');
+  const dynamics = new Group().add(...temp.objects);
+  return { id: 'cabin', statics: kit.bareTerrace(width, depth, 201), dynamics, hotspots: [], boards: temp.boards };
 }

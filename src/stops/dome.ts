@@ -277,7 +277,17 @@ export function build(): Stop {
   const sign = kit.signBoard(5.2, 3.3, 0.7, kit.seeded(13));
   sign.object.position.set(-3.85, 2.35, 1.2);
   sign.object.rotation.y = 0.07;
-  dynamics.add(sign.object);
+  // Portrait: a smaller sign leaning on the grass in front of the dome.
+  const front = kit.signBoard(4.36, 3.24, 0.15, kit.seeded(14));
+  front.object.position.set(2.7, 1.75, 4.6);
+  front.object.rotation.x = -0.42;
+  const plate = kit.plaque(2.7, 1.0, 0.5, kit.seeded(15));
+  plate.object.position.set(0.75, 1.05, 3.5);
+  plate.object.rotation.y = 0.05;
+  // Portrait: hung from the rim of the drum, over the door.
+  const hung = kit.plaque(3.4, 1.15, 0, kit.seeded(16));
+  hung.object.position.set(DOME.x - 1.25, 3.3, 2.35);
+  dynamics.add(sign.object, front.object, plate.object, hung.object);
 
   const REST = -0.56;
   let hover = 0;
@@ -291,7 +301,16 @@ export function build(): Stop {
     id: 'dome',
     statics,
     dynamics,
-    boards: [{ element: '#dome-sign', anchor: sign.anchor, width: 5.2, height: 3.3, cssWidth: 420 }],
+    boards: [
+      {
+        element: '#dome-sign', anchor: sign.anchor, object: sign.object, width: 5.2, height: 3.3, cssWidth: 396,
+        portrait: { anchor: front.anchor, object: front.object, width: 4.36, height: 3.24, cssWidth: 343 },
+      },
+      {
+        element: '#telescope-button', anchor: plate.anchor, object: plate.object, width: 2.7, height: 1.0, cssWidth: 216,
+        portrait: { anchor: hung.anchor, object: hung.object, width: 3.4, height: 1.15, cssWidth: 190 },
+      },
+    ],
     hotspots: [{
       object: scope.root,
       control: '#telescope-button',

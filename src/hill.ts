@@ -4,8 +4,8 @@
  */
 import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three';
 import * as kit from './kit.ts';
-import { keyPose, keys, terraces, toWorld } from './path.ts';
-import type { Terrace } from './types.ts';
+import { terraces, toWorld } from './path.ts';
+import type { StopId, Terrace } from './types.ts';
 
 const P = kit.P;
 
@@ -310,22 +310,34 @@ function steps(leg: number): BufferGeometry[] {
 
 interface Sight { from: Vector3; to: Vector3[] }
 
+type V3 = [number, number, number];
+/**
+ * Where cameras stand, per terrace (local frame). Deliberately its own list, not
+ * the views: tuning a view must not move trees and so invalidate the bake.
+ */
+const bayStances = [-7.6, 0, 7.6].flatMap((x): V3[] => [[x + 0.3, 3.7, 11.6], [x - 0.7, 4.6, 17.5]]);
+const simple: V3[] = [[0, 7.5, 20], [0, 9, 30]];
+const STANCES: [StopId, V3[]][] = [
+  ['dome', [[0, 6.9, 19.8], [2.2, 6.6, 24.5]]],
+  ['cabin', simple],
+  ['workshop', [[0, 8.4, 29], [-3, 9.5, 35], ...bayStances]],
+  ['tools', simple],
+  ['camp', simple],
+  ['lookout', simple],
+  ['pitch', [[0, 8, 27], [0, 10, 40]]],
+];
+
 function sightLines(): Sight[] {
-  const out: Sight[] = [];
-  keys.forEach((k, i) => {
-    const t = terraces.find((x) => x.id === k.stop)!;
-    for (const aspect of [1.6, 0.46]) {
-      const from = keyPose(i, aspect).position;
-      const to: Vector3[] = [];
-      for (const x of [-0.5, -0.25, 0, 0.25, 0.5]) {
-        for (const z of [-0.2, 0.5]) {
-          for (const y of [0, 2.5]) to.push(toWorld(t, new Vector3(x * t.width, y, z * t.depth)));
-        }
+  return STANCES.flatMap(([id, stances]) => {
+    const t = terraces.find((x) => x.id === id)!;
+    const to: Vector3[] = [];
+    for (const x of [-0.5, -0.25, 0, 0.25, 0.5]) {
+      for (const z of [-0.2, 0.5]) {
+        for (const y of [0, 2.5]) to.push(toWorld(t, new Vector3(x * t.width, y, z * t.depth)));
       }
-      out.push({ from, to });
     }
+    return stances.map((p) => ({ from: toWorld(t, new Vector3(...p)), to }));
   });
-  return out;
 }
 
 function blocks(sights: Sight[], x: number, z: number, base: number, height: number, radius: number): boolean {

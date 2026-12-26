@@ -6,7 +6,7 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DataTexture,
   Group, IcosahedronGeometry, LatheGeometry, LinearFilter, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry,
+  MeshStandardMaterial, Object3D, PlaneGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry,
   TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -395,8 +395,8 @@ export interface LampData {
   color: string;
   intensity: number;
   distance: number;
-  /** Workshop only: brightens when this bay is in view. */
-  bay?: number;
+  /** `stop:view` this lamp brightens for; other such lamps dim meanwhile. */
+  view?: string;
   /** Set by hover or a stop's reaction, 0 to 1. */
   boost?: number;
 }
@@ -447,26 +447,33 @@ export function lampPost(height: number, rng: Rng): BufferGeometry[] {
 /* ---------------------------------------------------------------- signs */
 
 export interface Sign {
-  /** Frame and face. Goes in dynamics; hidden on narrow screens. */
+  /** Frame and face. Goes in dynamics (or under something that moves). */
   object: Group;
   /** Put in Board.anchor. */
   anchor: Object3D;
 }
 
 /**
+ * A flat surface for text, in the exact colour given: unlit, so the contrast of
+ * the text on it does not change with the time of night.
+ */
+export function panel(width: number, height: number, hex: string): Mesh {
+  return new Mesh(new PlaneGeometry(width, height), lit(hex));
+}
+
+/**
  * A trail sign: cream face in a timber frame. The face centre is at the origin
  * and the posts reach `post` metres below the bottom edge (0 = no posts).
  */
-export function signBoard(width: number, height: number, post: number, rng: Rng): Sign {
+export function signBoard(width: number, height: number, post: number, rng: Rng, face: string = '#EEDFBE'): Sign {
   const object = new Group();
-  object.userData.signboard = true;
   const t = 0.13;
   const parts = [
     place(box(width + t * 2, t, 0.2, P.timber, rng), { y: height / 2 + t / 2 }),
     place(box(width + t * 2, t, 0.2, P.timber, rng), { y: -height / 2 - t / 2 }),
     place(box(t, height, 0.2, P.timber, rng), { x: width / 2 + t / 2 }),
     place(box(t, height, 0.2, P.timber, rng), { x: -width / 2 - t / 2 }),
-    place(box(width, height, 0.1, P.cream, undefined, 0.02, 4), { z: -0.03 }),
+    place(box(width, height, 0.1, P.timberDark, undefined, 0.02, 4), { z: -0.03 }),
   ];
   if (post > 0) {
     for (const s of [-1, 1]) {
@@ -476,8 +483,26 @@ export function signBoard(width: number, height: number, post: number, rng: Rng)
     }
   }
   object.add(mesh(parts));
+  const surface = panel(width, height, face);
+  surface.position.z = 0.03;
   const anchor = new Object3D();
   anchor.position.z = 0.11;
+  object.add(surface, anchor);
+  return { object, anchor };
+}
+
+/**
+ * A small wooden plaque that carries a button (class `spot`). The button brings
+ * its own face. `post` metres of post reach below it (0 = it is fixed to
+ * something behind).
+ */
+export function plaque(width: number, height: number, post: number, rng: Rng): Sign {
+  const object = new Group();
+  const parts = [place(box(width + 0.16, height + 0.16, 0.14, P.timber, rng, 0.06), {})];
+  if (post > 0) parts.push(place(cylinder(0.09, post + 0.2, P.timberDark, rng, 9, 0.03), { y: -height / 2 - post / 2, z: -0.05 }));
+  object.add(mesh(parts));
+  const anchor = new Object3D();
+  anchor.position.z = 0.09;
   object.add(anchor);
   return { object, anchor };
 }

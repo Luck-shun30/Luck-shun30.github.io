@@ -1,6 +1,13 @@
-/** Where the seven terraces sit on the hill, and where the camera stands for each. */
+/** Where the seven terraces sit on the hill, and the path the camera takes past them. */
 import { Vector3 } from 'three';
-import type { StopId, Terrace } from './types.ts';
+import type { StopId, Terrace, View } from './types.ts';
+import { views as cabin } from './views/cabin.ts';
+import { views as camp } from './views/camp.ts';
+import { views as dome } from './views/dome.ts';
+import { views as lookout } from './views/lookout.ts';
+import { views as pitch } from './views/pitch.ts';
+import { views as tools } from './views/tools.ts';
+import { views as workshop } from './views/workshop.ts';
 
 const spot = (id: StopId, degrees: number, radius: number, y: number, width: number, depth: number): Terrace => {
   const a = (degrees * Math.PI) / 180;
@@ -24,68 +31,40 @@ export function toWorld(t: Terrace, local: Vector3): Vector3 {
   return local.clone().applyAxisAngle(new Vector3(0, 1, 0), t.yaw).add(t.position);
 }
 
-/** A camera stance in a terrace's local frame: position, target, vertical fov. */
-type V = [number, number, number];
-interface Local { p: V; t: V; fov: number }
-const k = (p: V, t: V, fov: number): Local => ({ p, t, fov });
+export const stopViews = { dome, cabin, workshop, tools, camp, lookout, pitch };
 
-export interface Key {
+export interface PathView extends View {
   stop: StopId;
-  /** Workshop bay 0..2, or -1. */
-  bay: number;
-  dawn: number;
-  /** Designed for 16:10. */
-  land: Local;
-  /** Designed for 390x844. */
-  port: Local;
+  /** `stop:name`. */
+  id: string;
+  /** Index of the stop along the path. */
+  order: number;
 }
 
-const key = (stop: StopId, dawn: number, land: Local, port: Local, bay = -1): Key => ({ stop, bay, dawn, land, port });
-
-/** Bay centres along the workshop's local X. */
-export const BAY_X = [-7.6, 0, 7.6];
-
-const bayKey = (i: number): Key => key(
-  'workshop', 0.3,
-  k([BAY_X[i] + 0.3, 3.7, 11.6], [BAY_X[i] + 0.15, 1.72, 0], 35),
-  k([BAY_X[i] - 0.7, 4.6, 17.5], [BAY_X[i] - 0.7, 0.5, 0], 46),
-  i,
-);
-
-const simple = (stop: StopId, dawn: number): Key => key(
-  stop, dawn,
-  k([0, 7.5, 20], [-1.5, 2, 0], 35),
-  k([0, 9, 30], [0, -0.5, 0], 48),
-);
-
-export const keys: Key[] = [
-  key('dome', 0, k([0, 6.9, 19.8], [0, 3.95, 0], 35), k([2.2, 6.6, 24.5], [2.2, 1.0, 0], 49)),
-  simple('cabin', 0.15),
-  key('workshop', 0.3, k([0, 8.4, 29], [0, 3.0, 0], 35), k([-3, 9.5, 35], [-3, 1.4, 0], 48)),
-  bayKey(0),
-  bayKey(1),
-  bayKey(2),
-  simple('tools', 0.45),
-  simple('camp', 0.6),
-  simple('lookout', 0.8),
-  key('pitch', 1, k([0, 8, 27], [-2, 2.6, 0], 36), k([0, 10, 40], [0, 0, 0], 50)),
-];
+/** Every view in scroll order for one orientation. */
+export function viewList(portrait: boolean): PathView[] {
+  return terraces.flatMap((t, order) => stopViews[t.id][portrait ? 'port' : 'land']
+    .map((view) => ({ ...view, stop: t.id, id: `${t.id}:${view.name}`, order })));
+}
 
 export interface Pose {
   position: Vector3;
   target: Vector3;
   fov: number;
+  /** Lens shift as a fraction of the viewport (see camera.setViewOffset). */
+  ox: number;
+  oy: number;
 }
 
-export function keyPose(i: number, aspect: number): Pose {
-  const key = keys[i];
-  const portrait = aspect < 1;
-  const s = portrait ? key.port : key.land;
-  const t = terrace(key.stop);
-  let fov = s.fov;
+export const newPose = (): Pose => ({ position: new Vector3(), target: new Vector3(), fov: 35, ox: 0, oy: 0 });
+
+/** The authored stance in world space, before it is fitted to the window. */
+export function basePose(view: PathView, aspect: number): Pose {
+  const t = terrace(view.stop);
+  let fov = view.fov;
   // Narrow landscape windows widen the lens so nothing is cropped at the sides.
-  if (!portrait && aspect < 1.6) fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * (1.6 / aspect)) * 180) / Math.PI;
-  return { position: toWorld(t, new Vector3(...s.p)), target: toWorld(t, new Vector3(...s.t)), fov };
+  if (aspect >= 1 && aspect < 1.6) fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * (1.6 / aspect)) * 180) / Math.PI;
+  return { position: toWorld(t, new Vector3(...view.position)), target: toWorld(t, new Vector3(...view.target)), fov, ox: 0, oy: 0 };
 }
 
 /* Interpolation goes round the hill's axis, so the camera can never cut through it. */
@@ -103,57 +82,59 @@ function mixCyl(a: Vector3, b: Vector3, t: number, out: Vector3): Vector3 {
   return out.set(Math.sin(ang) * r, p.y + (q.y - p.y) * t, Math.cos(ang) * r);
 }
 
-/** Camera for a continuous key index u in [0, keys.length - 1]. */
-export function poseAt(u: number, aspect: number, out: Pose): Pose {
-  const i = Math.max(0, Math.min(keys.length - 2, Math.floor(u)));
-  const f = Math.max(0, Math.min(1, u - i));
-  const a = keyPose(i, aspect);
-  const b = keyPose(i + 1, aspect);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const segment = (u: number, count: number) => {
+  const i = Math.max(0, Math.min(count - 2, Math.floor(u)));
+  return { i, j: Math.min(count - 1, i + 1), f: Math.max(0, Math.min(1, u - i)) };
+};
+
+/** Camera for a continuous view index u in [0, poses.length - 1]. */
+export function poseAt(u: number, poses: Pose[], out: Pose): Pose {
+  const { i, j, f } = segment(u, poses.length);
+  const a = poses[i];
+  const b = poses[j];
   mixCyl(a.position, b.position, f, out.position);
   mixCyl(a.target, b.target, f, out.target);
-  out.fov = a.fov + (b.fov - a.fov) * f;
+  out.fov = lerp(a.fov, b.fov, f);
+  out.ox = lerp(a.ox, b.ox, f);
+  out.oy = lerp(a.oy, b.oy, f);
   return out;
 }
 
-export function dawnAt(u: number): number {
-  const i = Math.max(0, Math.min(keys.length - 2, Math.floor(u)));
-  const f = Math.max(0, Math.min(1, u - i));
-  return keys[i].dawn + (keys[i + 1].dawn - keys[i].dawn) * f;
+export function dawnAt(u: number, views: PathView[]): number {
+  const { i, j, f } = segment(u, views.length);
+  return lerp(views[i].dawn, views[j].dawn, f);
+}
+
+/** Continuous stop index (0 to 6) at view index u. */
+export function stopAt(u: number, views: PathView[]): number {
+  const { i, j, f } = segment(u, views.length);
+  return lerp(views[i].order, views[j].order, f);
 }
 
 /* ---------------------------------------------------------------- scroll */
 
+/** Scroll distance per view, in svh. */
+export const PER_VIEW = { land: 110, port: 95 };
+/** Share of that distance during which the camera holds still. */
+const HOLD = 0.35;
+
 export interface Rest {
-  /** Scroll range over which the camera holds still on this key. */
+  /** Scroll range over which the camera holds still on this view. */
   from: number;
   to: number;
 }
 
-/**
- * One rest per key, measured from the real sections. A section holds the camera
- * while its top is above the viewport and its bottom below; the long workshop
- * section is split between its overview and three bays.
- */
-export function measureRests(doc: Document, viewport: number, scrollY: number): Rest[] {
-  const rests: Rest[] = [];
-  for (let i = 0; i < keys.length; i++) {
-    const id = keys[i].stop;
-    const el = doc.getElementById(id)!;
-    const top = el.getBoundingClientRect().top + scrollY;
-    const span = Math.max(0, el.offsetHeight - viewport);
-    const siblings = keys.filter((x) => x.stop === id).length;
-    if (siblings === 1) {
-      rests.push({ from: top, to: top + span });
-    } else {
-      const n = keys.slice(0, i).filter((x) => x.stop === id).length;
-      // Equal holds with a short glide between them.
-      const glide = Math.min(viewport * 0.5, span / (siblings * 2));
-      const hold = (span - glide * (siblings - 1)) / siblings;
-      const from = top + n * (hold + glide);
-      rests.push({ from, to: from + hold });
-    }
-  }
-  return rests;
+/** One rest per view: each stop's section is divided equally between its views. */
+export function measureRests(doc: Document, views: PathView[], scrollY: number): Rest[] {
+  const end = doc.documentElement.scrollHeight - window.innerHeight;
+  return views.map((view) => {
+    const el = doc.getElementById(view.stop)!;
+    const own = views.filter((x) => x.stop === view.stop);
+    const slot = el.offsetHeight / own.length;
+    const from = Math.min(end, el.getBoundingClientRect().top + scrollY + own.indexOf(view) * slot);
+    return { from, to: Math.min(end, from + slot * HOLD) };
+  });
 }
 
 const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);

@@ -1,65 +1,47 @@
 /**
- * Screenshots of every stop with the installed Chrome. Dev server first.
- *   npx tsx scripts/shots.ts [--only=dome,workshop] [--sizes=1440x900,390x844]
+ * Screenshots of every view with the installed Chrome. Dev server first.
+ *   npx tsx scripts/shots.ts [--only=dome,camp:tents] [--sizes=1440x900,390x844]
  *     [--t=6] [--between] [--headed] [--gl=metal|swiftshader]
  */
 import { mkdirSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { go, has, launch, open, selectViews, sizesArg } from './browser.ts';
+import { viewList } from '../src/path.ts';
 
-const arg = (name: string, fallback: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
-const has = (name: string) => process.argv.includes(`--${name}`);
-const base = arg('url', 'http://localhost:5199/');
-const sizes = arg('sizes', '1440x900,390x844').split(',').map((s) => s.split('x').map(Number));
-const all = ['dome', 'cabin', 'workshop', 'workshop:0', 'workshop:1', 'workshop:2', 'tools', 'camp', 'lookout', 'pitch'];
-const only = arg('only', '');
-const stops = only ? all.filter((s) => only.split(',').some((o) => s === o || s.startsWith(`${o}:`))) : all;
-const t = arg('t', '6');
-const gl = arg('gl', 'metal');
+/** Pages per size. */
+const PAGES = 2;
 
-const browser = await chromium.launch({
-  channel: 'chrome',
-  headless: !has('headed'),
-  args: [`--use-angle=${gl}`, '--enable-gpu', '--ignore-gpu-blocklist'],
-});
+const browser = await launch();
 mkdirSync('shots', { recursive: true });
-let errors = 0;
+const problems: string[] = [];
+const calls: number[] = [];
+let gpu = '';
 
-for (const [width, height] of sizes) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: width < 760 ? 2 : 1, hasTouch: width < 760, isMobile: width < 760 });
-  const page = await context.newPage();
-  page.on('console', (m) => {
-    if (m.type() === 'error' || m.type() === 'warning') { errors++; console.log(`[${m.type()}] ${m.text()}`); }
-  });
-  page.on('pageerror', (e) => { errors++; console.log(`[pageerror] ${e.message}`); });
-  const report = async (label: string) => {
-    const s = await page.evaluate(() => (window as any).__hill?.stats);
-    console.log(`${width}x${height} ${label}: calls ${s?.calls} tris ${s?.triangles}`);
-  };
-  for (const id of stops) {
-    const [stop, bay] = id.split(':');
-    await page.goto(`${base}?stop=${stop}${bay ? `&bay=${bay}` : ''}&t=${t}`);
-    await page.waitForFunction(() => (window as any).__hill?.stats.frames > 0, null, { timeout: 60000 });
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(900);
-    await page.screenshot({ path: `shots/${stop}${bay ? `-${bay}` : ''}-${width}.png` });
-    await report(id);
-  }
-  if (has('between')) {
-    await page.goto(`${base}?t=${t}`);
-    await page.waitForFunction(() => (window as any).__hill?.stats.frames > 0, null, { timeout: 60000 });
-    const tops: number[] = await page.evaluate(() => (window as any).__hill.keyTops());
-    const vh = height;
-    for (let i = 0; i < tops.length - 1; i++) {
-      // Halfway through the glide into the next stop.
-      const y = tops[i + 1] - Math.min(tops[i + 1] - tops[i], vh) / 2;
-      await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), y);
-      await page.waitForTimeout(350);
-      await page.screenshot({ path: `shots/between-${i}-${width}.png` });
-      await report(`between ${i}`);
+await Promise.all(sizesArg('1440x900,390x844').flatMap(([width, height]) => {
+  const chosen = selectViews(width, height);
+  const all = viewList(width < height);
+  return Array.from({ length: Math.min(PAGES, chosen.length) }, async (_, n) => {
+    const page = await open(browser, width, height, problems);
+    const shot = async (name: string) => {
+      await page.screenshot({ path: `shots/${name}-${width}.png` });
+      const stats = await page.evaluate(() => (window as any).__hill.stats);
+      calls.push(stats.calls);
+      console.log(`shots/${name}-${width}.png  calls ${stats.calls} tris ${stats.triangles}`);
+    };
+    for (const view of chosen.filter((_, i) => i % PAGES === n)) {
+      await go(page, view.id);
+      await shot(view.id.replace(':', '-'));
+      const i = all.findIndex((v) => v.id === view.id);
+      if (has('between') && i < all.length - 1) {
+        await page.evaluate((i) => (window as any).__hill.between(i), i);
+        await page.waitForTimeout(320);
+        await shot(`between-${view.id.replace(':', '-')}`);
+      }
     }
-  }
-  console.log('gpu:', await page.evaluate(() => (window as any).__hill?.gpu));
-  await context.close();
-}
+    gpu = await page.evaluate(() => (window as any).__hill.gpu);
+    await page.context().close();
+  });
+}));
+
 await browser.close();
-console.log(`${errors} console errors or warnings (headless=${!has('headed')}, angle=${gl})`);
+for (const p of problems) console.log(p);
+console.log(`gpu: ${gpu}\nmost draw calls ${Math.max(0, ...calls)}; ${problems.length} console errors or warnings`);

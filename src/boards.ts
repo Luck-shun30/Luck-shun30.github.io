@@ -1,22 +1,36 @@
 /**
- * Puts each board's HTML element on its face in the scene. Wide screens: a CSS
- * matrix3d homography. Narrow screens: a card in the lower part of the screen.
+ * Puts each board's HTML element on its face in the scene with a CSS matrix3d
+ * homography, at every window size. Faces fade in when their view is near.
  */
 import { PerspectiveCamera, Vector3 } from 'three';
-import { keys } from './path.ts';
-import type { Board, StopId } from './types.ts';
+import type { FaceBox } from './fit.ts';
+import type { PathView } from './path.ts';
+import type { Board, Placement, StopId } from './types.ts';
+
+/** A face shows while the camera is within this many views of one that lists it. */
+const NEAR = 0.62;
+/** Smallest on-screen size of a CSS pixel. Face body text is 18px, so 17px or more. */
+const MIN_SCALE = { land: 0.96, port: 0.93, heading: 0.6 };
+const MAX_SCALE = 1.35;
+
+export interface ScreenRect { x: number; y: number; width: number; height: number }
 
 interface Entry {
   board: Board;
   el: HTMLElement;
   stop: StopId;
-  /** Workshop bay, or -1. */
-  bay: number;
-  focusable: boolean;
+  id: string;
+  /** A title on its own: no body text to keep legible. */
+  heading: boolean;
+  place: Placement;
+  /** Layout width that holds the content, then the one in use. */
+  roomy: number;
+  css: number;
+  minScale: number;
+  on: boolean;
   last: string;
+  points: [number, number][];
 }
-
-export const isNarrow = () => window.innerWidth < 760;
 
 /** Maps a w×h rectangle onto four screen points (tl, tr, br, bl). */
 export function homography(w: number, h: number, p: [number, number][]): string {
@@ -48,71 +62,133 @@ export class Boards {
         console.warn(`boards: no element ${board.element}`);
         continue;
       }
-      const bay = el.classList.contains('bay') ? [...el.parentElement!.querySelectorAll('.bay')].indexOf(el) : -1;
-      el.classList.add('on-board');
-      this.entries.push({ board, el, stop, bay, focusable: !!el.querySelector('a, button'), last: '' });
+      el.classList.add('on-board', 'off');
+      el.classList.toggle('temp', !!board.temporary);
+      this.entries.push({
+        board, el, stop, id: el.id, heading: /^H\d$/.test(el.tagName), place: board,
+        roomy: board.cssWidth, css: board.cssWidth, minScale: 1, on: false, last: '', points: [],
+      });
+    }
+    if (import.meta.env.DEV) {
+      for (const el of document.querySelectorAll('.face, .spot')) {
+        if (!el.classList.contains('on-board')) console.warn(`boards: #${el.id} has no board`);
+      }
     }
   }
 
-  private hide(entry: Entry, off: boolean): void {
-    entry.el.classList.toggle('off', off);
-    // Visibility would take links out of the tab order, so only text loses it.
-    entry.el.style.visibility = off && !entry.focusable ? 'hidden' : '';
+  private size(entry: Entry, width: number): void {
+    const { place, el } = entry;
+    entry.css = width;
+    el.style.width = `${width.toFixed(1)}px`;
+    el.style.height = `${((width * place.height) / place.width).toFixed(1)}px`;
+    entry.last = '';
   }
 
-  /** `u` is the continuous key index the camera is at. */
-  update(camera: PerspectiveCamera, u: number): void {
-    const narrow = isNarrow();
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    const current = keys[Math.round(u)];
+  /** Picks each face's placement and surface, and a layout width its content fits. */
+  prepare(portrait: boolean): void {
     for (const entry of this.entries) {
-      const { board, el, stop, bay } = entry;
-      if (narrow) {
-        if (entry.last !== 'card') {
-          el.removeAttribute('style');
-          el.classList.add('card');
-          el.classList.remove('board');
-          entry.last = 'card';
-        }
-        const on = current.stop === stop && current.bay === bay && Math.abs(u - Math.round(u)) < 0.3;
-        this.hide(entry, !on);
-        continue;
+      const { board, el } = entry;
+      entry.place = portrait ? { ...board, ...board.portrait } : board;
+      const other = board.portrait?.object;
+      if (board.object) board.object.visible = !portrait || !other;
+      if (other) other.visible = portrait;
+      if (board.temporary && entry.place.object) entry.place.object.visible = entry.on;
+      entry.minScale = entry.heading ? MIN_SCALE.heading : MIN_SCALE[portrait ? 'port' : 'land'];
+      let width = entry.place.cssWidth;
+      this.size(entry, width);
+      while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && width < entry.place.cssWidth * 1.6) {
+        this.size(entry, (width *= 1.04));
       }
-      const first = keys.findIndex((k) => k.stop === stop);
-      const last = keys.length - 1 - [...keys].reverse().findIndex((k) => k.stop === stop);
-      const away = Math.max(0, first - u, u - last);
+      entry.roomy = width;
+    }
+  }
 
-      const height = (board.cssWidth * board.height) / board.width;
-      board.anchor.updateWorldMatrix(true, false);
-      const corners = ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([sx, sy]) =>
-        new Vector3((sx * board.width) / 2, (sy * board.height) / 2, 0).applyMatrix4(board.anchor.matrixWorld));
-      const centre = new Vector3().setFromMatrixPosition(board.anchor.matrixWorld);
-      const normal = new Vector3(0, 0, 1).transformDirection(board.anchor.matrixWorld);
+  /** The faces a view lists, as boxes to fit the camera to. */
+  boxes(view: PathView): (FaceBox & { id: string })[] {
+    return this.entries.filter((e) => view.faces.includes(e.id)).map((entry) => {
+      const { place } = entry;
+      return {
+        id: entry.id,
+        corners: this.corners(place),
+        height: (entry.roomy * place.height) / place.width,
+        minScale: entry.minScale,
+      };
+    });
+  }
+
+  private corners({ anchor, width, height }: Placement): Vector3[] {
+    anchor.updateWorldMatrix(true, false);
+    return ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([sx, sy]) =>
+      new Vector3((sx * width) / 2, (sy * height) / 2, 0).applyMatrix4(anchor.matrixWorld));
+  }
+
+  /** Reflows faces that would still be too small (or far too large) at rest. */
+  settle(scales: Map<string, number>): void {
+    for (const entry of this.entries) {
+      const scale = scales.get(entry.id);
+      let width = entry.roomy;
+      if (scale !== undefined && scale < entry.minScale - 0.005) width *= scale / entry.minScale;
+      else if (scale !== undefined && scale > MAX_SCALE) width *= scale / MAX_SCALE;
+      this.size(entry, width);
+    }
+  }
+
+  /** `u` is the continuous view index. True if a temporary surface appeared or left. */
+  update(camera: PerspectiveCamera, u: number, views: PathView[], width: number, height: number): boolean {
+    const active = new Set<string>();
+    for (let i = Math.ceil(u - NEAR); i <= u + NEAR; i++) views[i]?.faces.forEach((f) => active.add(f));
+    let changed = false;
+    for (const entry of this.entries) {
+      const { el, place } = entry;
+      let on = active.has(entry.id);
+      // Faces stay placed while they fade out.
+      const corners = this.corners(place);
+      const centre = new Vector3().setFromMatrixPosition(place.anchor.matrixWorld);
+      const normal = new Vector3(0, 0, 1).transformDirection(place.anchor.matrixWorld);
       const facing = normal.dot(new Vector3().subVectors(camera.position, centre)) > 0;
       const projected = corners.map((c) => c.project(camera));
       const front = projected.every((p) => p.z < 1 && p.z > -1);
-      const px = projected.map((p) => [((p.x + 1) / 2) * vw, ((1 - p.y) / 2) * vh] as [number, number]);
-      const scale = (px[1][0] - px[0][0]) / board.cssWidth;
-      const onScreen = Math.max(...px.map((p) => p[0])) > 0 && Math.min(...px.map((p) => p[0])) < vw
-        && Math.max(...px.map((p) => p[1])) > 0 && Math.min(...px.map((p) => p[1])) < vh;
-      const off = away > 0.55 || !facing || !front || !onScreen || scale < 0.3;
-      this.hide(entry, off);
-      el.classList.add('board');
-      el.classList.remove('card');
-      if (off) {
-        entry.last = '';
+      entry.points = projected.map((p) => [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height] as [number, number]);
+      on &&= facing && front;
+      if (on !== entry.on) {
+        entry.on = on;
+        if (entry.board.temporary && place.object) {
+          place.object.visible = on;
+          changed = true;
+        }
+      }
+      el.classList.toggle('off', !on);
+      if (!facing || !front) {
+        // Out of sight but still in the tab order.
+        if (entry.last !== 'away') el.style.transform = 'translate(-200vw, 0)';
+        entry.last = 'away';
         continue;
       }
-      const transform = homography(board.cssWidth, height, px);
+      const transform = homography(entry.css, (entry.css * place.height) / place.width, entry.points);
       if (transform !== entry.last) {
-        el.style.width = `${board.cssWidth}px`;
-        el.style.height = `${height.toFixed(2)}px`;
         el.style.transform = transform;
         entry.last = transform;
       }
-      // Too far to read the body: show the heading alone, large.
-      el.classList.toggle('far', scale < 0.66);
     }
+    return changed;
+  }
+
+  /** Screen rectangles of the faces now showing. */
+  rects(): ScreenRect[] {
+    return this.entries.filter((e) => e.on).map((e) => {
+      const xs = e.points.map((p) => p[0]);
+      const ys = e.points.map((p) => p[1]);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+    });
+  }
+
+  /** For scripts/check-text.ts. */
+  report() {
+    return this.entries.map((e) => ({
+      id: e.id, stop: e.stop, on: e.on, temporary: !!e.board.temporary,
+      cssWidth: e.css, cssHeight: (e.css * e.place.height) / e.place.width, points: e.points,
+    }));
   }
 }

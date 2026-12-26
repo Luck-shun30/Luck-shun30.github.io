@@ -45,7 +45,7 @@ export class Hotspots {
 
   private pick(e: MouseEvent): Live | null {
     const target = e.target as Element | null;
-    if (target?.closest?.('a, button, .sign, .notes li, .tools li, .arms li, dialog, nav, #pitch-note')) return null;
+    if (target?.closest?.('a, button, .face, dialog, nav')) return null;
     const ndc = new Vector2((e.clientX / document.documentElement.clientWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
     this.ray.setFromCamera(ndc, this.camera);
     let best: Live | null = null;
