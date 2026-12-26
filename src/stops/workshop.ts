@@ -1,10 +1,11 @@
 /**
- * Long timber workshop, three open bays. Bay 1 (Lost & Found) is dressed; bays 2
- * and 3 are bare timber waiting for Moiety and Give-a-Thon.
+ * Long timber workshop, three open bays: Lost & Found, Moiety and Give-a-Thon.
+ * Bays 2 and 3 are built in workshop-bays.ts.
  */
 import { BufferGeometry, Group, Mesh, Vector3 } from 'three';
 import * as kit from '../kit.ts';
-import { placeholderFaces } from '../placeholder.ts';
+import { bays } from './workshop-bays.ts';
+import { mark, stroke } from './cabin-shapes.ts';
 import { BAY_X } from '../views/workshop.ts';
 import type { Frame, Stop } from '../types.ts';
 
@@ -16,6 +17,8 @@ const BACK = -3.9;
 const FRONT = 0.3;
 const WALL = 3.9;
 const FLOOR = 0.24;
+/** Where each bay's lantern hangs, from the bay centre. Bay 3's is clear of the jar. */
+const LAMP_DX = [-1.7, -1.7, -3.15];
 
 function roof(rng: kit.Rng): BufferGeometry[] {
   const out: BufferGeometry[] = [];
@@ -86,7 +89,7 @@ function shell(rng: kit.Rng): BufferGeometry[] {
   }
   out.push(kit.place(kit.box(HALF * 2 + 0.6, 0.3, 0.34, P.timberDark, rng, 0.08, 1.2), { y: WALL + 0.02, z: FRONT }));
   // Hooks for the lanterns.
-  for (const x of BAY_X) out.push(kit.place(kit.cylinder(0.018, 0.34, P.ink, rng, 5, 0.005), { x: x - 1.7, y: 3.95, z: 0.55 }));
+  BAY_X.forEach((x, i) => out.push(kit.place(kit.cylinder(0.018, 0.34, P.ink, rng, 5, 0.005), { x: x + LAMP_DX[i], y: 3.95, z: 0.55 })));
   return out;
 }
 
@@ -258,19 +261,20 @@ function lostAndFound(rng: kit.Rng): BufferGeometry[] {
 
 export function build(): Stop {
   const rng = kit.seeded(21);
-  const statics = [...shell(rng), ...roof(rng), ...lostAndFound(rng)];
+  const rest = bays();
+  const statics = [...shell(rng), ...roof(rng), ...lostAndFound(rng), ...rest.statics];
 
   // Ends of the terrace and the ground in front.
   for (const [dx, dy] of [[0, 0], [0.4, 0], [0.2, 0.34]]) statics.push(...kit.placeAll(kit.log(2.2, 0.2, rng), { x: 9.6, y: 0.2 + dy, z: 2.2 + dx }));
   statics.push(...kit.placeAll(kit.crate(0.9, 0.7, 0.8, rng), { x: -10.9, z: 2.4, ry: -0.3 }));
   statics.push(...kit.placeAll(kit.crate(0.6, 0.45, 0.55, rng, '#B98B5C'), { x: -10.85, y: 0.72, z: 2.4, ry: 0.2 }));
-  statics.push(...kit.scatter(rng, 23, 3.2, 120, [[BAY_X[0] - 3, -0.5, 0.8], [BAY_X[0] - 3, 0.5, 0.8], [BAY_X[0] - 1.6, 0, 0.5], [9.8, 0.6, 1.4]]).map((g) => g.translate(0, 0, 2.7)));
+  statics.push(...kit.scatter(rng, 23, 3.2, 120, [[BAY_X[0] - 3, -0.5, 0.8], [BAY_X[0] - 3, 0.5, 0.8], [BAY_X[0] - 1.6, 0, 0.5], [9.8, 0.6, 1.4], [5.85, -0.1, 1.5]]).map((g) => g.translate(0, 0, 2.7)));
 
   const dynamics = new Group();
   const boards: Stop['boards'] = [];
   ['lost', 'moiety', 'give'].forEach((id, i) => {
-    const lamp = kit.lantern(i === 0 ? P.lamp : P.amber, 1.05, { intensity: 5, distance: 9, view: `workshop:${id}` });
-    lamp.position.set(BAY_X[i] - 1.7, 3.52, 0.55);
+    const lamp = kit.lantern(P.lamp, 1.05, { intensity: 5, distance: 9, view: `workshop:${id}` });
+    lamp.position.set(BAY_X[i] + LAMP_DX[i], 3.52, 0.55);
     dynamics.add(lamp);
   });
 
@@ -279,10 +283,29 @@ export function build(): Stop {
   hanging.object.position.set(BAY_X[0] + 2.35, 2.2, 0.35);
   hanging.object.add(kit.mesh([-1.05, 1.05].map((x) => kit.place(kit.cylinder(0.025, 0.55, P.ink, undefined, 6, 0.008), { x, y: 1.5 }))));
   // Portrait: a sign on the grass below the shelves.
-  const standing = kit.signBoard(1.98, 1.51, 0.06, kit.seeded(31));
-  standing.object.position.set(BAY_X[0] - 1.1, 0.96, 4.6);
+  // No posts: their foot stones would tip up in front of the leaning face.
+  const standing = kit.signBoard(1.98, 1.51, 0, kit.seeded(31));
+  standing.object.position.set(BAY_X[0] - 1.1, 0.88, 4.6);
   standing.object.rotation.x = -0.4;
   dynamics.add(hanging.object, standing.object);
+
+  // A key painted on the counter sign while its words are away.
+  const key = (scale: number) => {
+    const ring: [number, number][] = [];
+    for (let i = 0; i <= 16; i++) ring.push([-0.42 + Math.cos(i * 0.3927) * 0.3, Math.sin(i * 0.3927) * 0.3]);
+    const m = mark([
+      ...stroke(ring, 0.075, '#8F5A2E'),
+      ...stroke([[-0.12, 0], [0.7, 0]], 0.075, '#8F5A2E'),
+      ...stroke([[0.45, 0], [0.45, -0.25]], 0.07, '#8F5A2E'),
+      ...stroke([[0.68, 0], [0.68, -0.3]], 0.07, '#8F5A2E'),
+    ]);
+    m.scale.setScalar(scale);
+    m.position.z = 0.04;
+    return m;
+  };
+  const keyMarks = [key(1.2), key(1)];
+  hanging.object.add(keyMarks[0]);
+  standing.object.add(keyMarks[1]);
   boards.push({
     element: '#bay-lost', anchor: hanging.anchor, object: hanging.object, width: 2.7, height: 2.35, cssWidth: 338,
     portrait: { anchor: standing.anchor, object: standing.object, width: 1.98, height: 1.51, cssWidth: 343 },
@@ -292,13 +315,18 @@ export function build(): Stop {
   title.object.position.set(0, 6.55, -0.2);
   // Its posts stand on the roof.
   title.object.add(kit.mesh([-1.6, 1.6].map((x) => kit.place(kit.cylinder(0.09, 1.4, P.timberDark, undefined, 8, 0.03), { x, y: -1.1, z: -0.15 }))));
-  dynamics.add(title.object);
-  boards.push({ element: '#workshop-title', anchor: title.anchor, width: 4.6, height: 1.25, cssWidth: 224, portrait: { cssWidth: 150 } });
-
-  // Delete once bays 2 and 3 have their own surfaces.
-  const temp = placeholderFaces('workshop', ['workshop-title', 'bay-lost']);
-  dynamics.add(...temp.objects);
-  boards.push(...temp.boards);
+  // Portrait sees the whole length from far off, so it needs a bigger sign.
+  const big = kit.signBoard(9.4, 2.6, 0, kit.seeded(34));
+  big.object.position.set(0, 7.3, -0.1);
+  big.object.add(kit.mesh([-3.4, 3.4].map((x) => kit.place(kit.cylinder(0.17, 2.0, P.timberDark, undefined, 8, 0.05), { x, y: -1.9, z: -0.2 }))));
+  // Its shadow would fall on the roof behind, out of sight from so far.
+  big.object.children[0].castShadow = false;
+  dynamics.add(title.object, big.object, rest.dynamics);
+  boards.push({
+    element: '#workshop-title', anchor: title.anchor, object: title.object, width: 4.6, height: 1.25, cssWidth: 224,
+    portrait: { anchor: big.anchor, object: big.object, width: 9.4, height: 2.6, cssWidth: 150 },
+  });
+  boards.push(...rest.boards);
 
   // Bay 1 finds that react.
   const X = BAY_X[0];
@@ -333,6 +361,7 @@ export function build(): Stop {
   let pending = false;
   let started = -10;
   let lastHover = -1;
+  let view = '';
 
   return {
     id: 'workshop',
@@ -344,8 +373,14 @@ export function build(): Stop {
       control: '#lost-button',
       onHover: (a) => { hover = a; },
       onActivate: () => { pending = true; },
-    }],
+    }, ...rest.hotspots],
     update(frame: Frame) {
+      let changed = rest.update(frame);
+      if (view !== frame.view) {
+        view = frame.view;
+        for (const k of keyMarks) k.visible = view.startsWith('workshop:') && view !== 'workshop:lost';
+        changed = true;
+      }
       if (pending) { started = frame.time; pending = false; }
       const t = frame.time - started;
       const live = !frame.reducedMotion && t >= 0 && t < 1.6;
@@ -358,7 +393,7 @@ export function build(): Stop {
       bell.scale.setScalar(1 + hover * 0.18 + hop(0));
       const moved = live || Math.abs(hover - lastHover) > 0.001;
       lastHover = hover;
-      return moved;
+      return moved || changed;
     },
   };
 }
