@@ -439,7 +439,8 @@ dialog { color-scheme: light; overscroll-behavior: contain; color: var(--ink); b
 /* A face is drawn at 0.93 or more of its size on a phone, so 48px lands at 44px. */
 @media (pointer: coarse) {
   .world .on-board a, .world .on-board button, .world a.on-board, .world button.on-board { min-height: 48px; }
-  .world .on-board a { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; }
+  .world .on-board a { display: inline-flex; align-items: center; min-width: 48px; }
+  .world .on-board a[class] { justify-content: center; }
   /* A plaque is the button itself. */
   .world .spot.on-board { min-height: 0; }
 }
