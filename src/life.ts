@@ -89,18 +89,21 @@ function shadows(count: number): InstancedMesh {
   return mesh;
 }
 
-export function buildLife(): Life {
+/** Yields between animals: each one is modelled from scratch. */
+export function* buildLife(): Generator<void, Life> {
   const object = new Group();
-  const actors: Actor[] = CAST.map(([species, scale]) => {
+  const actors: Actor[] = [];
+  for (const [species, scale] of CAST) {
     const animal = new Animal(species, scale);
     object.add(animal.mesh);
-    return {
+    actors.push({
       animal,
       full: scale,
       body: { height: 0, length: 0, radius: 0 },
       route: newRoute(), active: false, at: 0, halt: -1, pause: 0, pace: 'walk' as Pace, then: 'walk' as Pace, unseen: 0,
-    };
-  });
+    });
+    yield;
+  }
   /** Phones have only slim strips of hill between their faces, so the animals are smaller there. */
   const fit = (narrow: boolean) => {
     for (const a of actors) {
@@ -149,7 +152,8 @@ export function buildLife(): Life {
   const pick = (): Kind | null => {
     const free = MOST - out();
     let total = 0;
-    const fits = (k: Kind) => k !== last && members(k).every((a) => !a.active) && (k === 'rabbits' ? 3 : 1) <= free
+    // The camp has its own fox, asleep by the fire: the live one stays out.
+    const fits = (k: Kind) => k !== last && !(k === 'fox' && viewName.startsWith('camp:')) && members(k).every((a) => !a.active) && (k === 'rabbits' ? 3 : 1) <= free
       // One deer at a time is plenty.
       && !((k === 'doe' || k === 'buck') && actors.some((a) => a.active && (a.animal.species === 'doe' || a.animal.species === 'buck')));
     for (const k in WEIGHTS) if (fits(k as Kind)) total += WEIGHTS[k as Kind];
@@ -200,7 +204,7 @@ export function buildLife(): Life {
   const stand = () => {
     for (const a of actors) retire(a);
     let placed = 0;
-    const kinds: Kind[] = ['fox', 'doe', 'raccoon', 'rabbits', 'buck'];
+    const kinds: Kind[] = viewName.startsWith('camp:') ? ['doe', 'raccoon', 'rabbits', 'buck'] : ['fox', 'doe', 'raccoon', 'rabbits', 'buck'];
     for (let tried = 0; tried < 700 && placed < 3; tried++) {
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       const a = members(kind).find((x) => !x.active);
@@ -310,6 +314,10 @@ export function buildLife(): Life {
     lastEye.copy(camera.position);
     if (frame.view !== viewName) {
       viewName = frame.view;
+      if (viewName.startsWith('camp:')) {
+        for (const a of actors) if (a.active && a.animal.species === 'fox') retire(a);
+        if (pending === 'fox') pending = null;
+      }
       // Something should turn up soon after arriving.
       next = Math.min(next, rand(0.3, 1.2));
       settle = 0.45;
@@ -381,7 +389,7 @@ export function buildLife(): Life {
 
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __life: { actors, view, update, finder: () => finder, land: () => land, spawn: (kind: Kind) => { pending = kind; tries = -100000; }, object, screenBox, hitsFace },
+      __life: { actors, flies, view, update, finder: () => finder, land: () => land, spawn: (kind: Kind) => { pending = kind; tries = -100000; }, object, screenBox, hitsFace },
     });
   }
 

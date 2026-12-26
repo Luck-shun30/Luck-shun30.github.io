@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as kit from '../kit.ts';
-import { flat, mark, slab, stroke } from './cabin-shapes.ts';
+import { flat, slab, stroke } from './cabin-shapes.ts';
 import { BAY_X } from '../views/workshop.ts';
 import type { Board, Frame, Hotspot } from '../types.ts';
 
@@ -190,17 +190,12 @@ function tag(w: number, h: number, seed: number): { object: Group; anchor: Objec
 }
 
 /** Three little coin piles, drawn on the tag while its text is away. */
-function coinMark(): Mesh {
-  const parts: BufferGeometry[] = [];
-  [[-0.55, 3], [0, 6], [0.55, 4]].forEach(([x, n]) => {
-    for (let i = 0; i < n; i++) parts.push(kit.place(slab(0.44, 0.13, 0.04, 0.05, COINS[(i + n) % 4]), { x, y: -0.55 + i * 0.16 }));
-  });
-  return mark(parts);
-}
-
-export function bays() {
+export function* bays() {
   const rng = kit.seeded(71);
-  const statics = [...moietyProps(rng), ...giveProps(rng)];
+  const statics = moietyProps(rng);
+  yield;
+  statics.push(...giveProps(rng));
+  yield;
   const dynamics = new Group();
 
   /* ------------------------------------------------ Moiety */
@@ -265,11 +260,6 @@ export function bays() {
   const port = tag(2.35, 2.1, 82);
   port.object.position.set(JAR.x + 0.15, 1.22, 2.5);
   port.object.rotation.x = -0.45;
-  const marks = [coinMark(), coinMark()];
-  marks[0].position.z = 0.075;
-  marks[1].position.z = 0.075;
-  land.object.add(marks[0]);
-  port.object.add(marks[1]);
   dynamics.add(land.object, port.object);
 
   const boards: Board[] = [
@@ -287,7 +277,6 @@ export function bays() {
   let spunAt = -10;
   let droppedAt = -10;
   let last = '';
-  let view = '';
   const m = new Matrix4();
   const q = new Quaternion();
   const e = new Euler();
@@ -332,12 +321,6 @@ export function bays() {
       const moved = turning || dropping || state !== last;
       last = state;
       let changed = false;
-      if (view !== frame.view) {
-        view = frame.view;
-        // Marks are only worth drawing from this stop.
-        for (const k of marks) k.visible = view.startsWith('workshop:') && view !== 'workshop:give';
-        changed = true;
-      }
       return moved || changed;
     },
   };

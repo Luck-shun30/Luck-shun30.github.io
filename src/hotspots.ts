@@ -3,6 +3,7 @@
  * forwards to it, and hover or focus on either lights both.
  */
 import { Object3D, PerspectiveCamera, Raycaster, Vector2 } from 'three';
+import { UNDRAWN } from './batch.ts';
 import type { Hotspot } from './types.ts';
 
 interface Live {
@@ -14,22 +15,12 @@ interface Live {
 }
 
 export class Hotspots {
-  private live: Live[];
+  private live: Live[] = [];
   private ray = new Raycaster();
   private pointed: Live | null = null;
 
-  constructor(spots: Hotspot[], private camera: PerspectiveCamera, private dirty: () => void) {
-    this.live = spots.map((spot) => ({ spot, control: document.querySelector<HTMLElement>(spot.control), amount: 0, focused: false, hovered: false }));
-    for (const l of this.live) {
-      const set = (key: 'focused' | 'hovered', value: boolean) => () => {
-        l[key] = value;
-        this.dirty();
-      };
-      l.control?.addEventListener('pointerenter', set('hovered', true));
-      l.control?.addEventListener('pointerleave', set('hovered', false));
-      l.control?.addEventListener('focus', set('focused', true));
-      l.control?.addEventListener('blur', set('focused', false));
-    }
+  constructor(private camera: PerspectiveCamera, private dirty: () => void) {
+    this.ray.layers.enable(UNDRAWN);
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
       this.point(this.pick(e));
@@ -41,6 +32,21 @@ export class Hotspots {
       const under = e.target === document.querySelector('#scene') ? this.pointed : null;
       (this.pick(e) ?? under)?.control?.click();
     });
+  }
+
+  add(spots: Hotspot[]): void {
+    for (const spot of spots) {
+      const l: Live = { spot, control: document.querySelector<HTMLElement>(spot.control), amount: 0, focused: false, hovered: false };
+      const set = (key: 'focused' | 'hovered', value: boolean) => () => {
+        l[key] = value;
+        this.dirty();
+      };
+      l.control?.addEventListener('pointerenter', set('hovered', true));
+      l.control?.addEventListener('pointerleave', set('hovered', false));
+      l.control?.addEventListener('focus', set('focused', true));
+      l.control?.addEventListener('blur', set('focused', false));
+      this.live.push(l);
+    }
   }
 
   private pick(e: MouseEvent): Live | null {

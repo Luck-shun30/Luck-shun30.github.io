@@ -107,9 +107,10 @@ function broom(rng: kit.Rng): BufferGeometry[] {
   return out;
 }
 
-export function toolsProps(width: number, depth: number): BufferGeometry[] {
+export function* toolsProps(width: number, depth: number): Generator<void, BufferGeometry[]> {
   const rng = kit.seeded(302);
   const out: BufferGeometry[] = [...wall(rng)];
+  yield;
   out.push(...kit.placeAll(sawhorse(rng), { x: -4.5, z: 2.5, ry: 0.12 }));
   out.push(...kit.placeAll(tin(P.barn, rng, true), { x: -1.75, z: 1.6 }));
   out.push(...kit.placeAll(tin(P.sky, rng, false), { x: -1.15, z: 2.05, ry: 0.6 }));

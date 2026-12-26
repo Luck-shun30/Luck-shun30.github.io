@@ -5,7 +5,6 @@
 import { BufferGeometry, Group, Mesh, Vector3 } from 'three';
 import * as kit from '../kit.ts';
 import { bays } from './workshop-bays.ts';
-import { mark, stroke } from './cabin-shapes.ts';
 import { BAY_X } from '../views/workshop.ts';
 import type { Frame, Stop } from '../types.ts';
 
@@ -259,18 +258,30 @@ function lostAndFound(rng: kit.Rng): BufferGeometry[] {
   return out;
 }
 
-export function build(): Stop {
+export function* build(): Generator<void, Stop> {
   const rng = kit.seeded(21);
-  const rest = bays();
-  const statics = [...shell(rng), ...roof(rng), ...lostAndFound(rng), ...rest.statics];
+  yield;
+  const rest = yield* bays();
+  yield;
+  const statics = shell(rng);
+  yield;
+  statics.push(...roof(rng));
+  yield;
+  statics.push(...lostAndFound(rng), ...rest.statics);
 
   // Ends of the terrace and the ground in front.
+  yield;
   for (const [dx, dy] of [[0, 0], [0.4, 0], [0.2, 0.34]]) statics.push(...kit.placeAll(kit.log(2.2, 0.2, rng), { x: 9.6, y: 0.2 + dy, z: 2.2 + dx }));
+  yield;
   statics.push(...kit.placeAll(kit.crate(0.9, 0.7, 0.8, rng), { x: -10.9, z: 2.4, ry: -0.3 }));
+  yield;
   statics.push(...kit.placeAll(kit.crate(0.6, 0.45, 0.55, rng, '#B98B5C'), { x: -10.85, y: 0.72, z: 2.4, ry: 0.2 }));
+  yield;
   statics.push(...kit.scatter(rng, 23, 3.2, 120, [[BAY_X[0] - 3, -0.5, 0.8], [BAY_X[0] - 3, 0.5, 0.8], [BAY_X[0] - 1.6, 0, 0.5], [9.8, 0.6, 1.4], [5.85, -0.1, 1.5]]).map((g) => g.translate(0, 0, 2.7)));
 
+  yield;
   const dynamics = new Group();
+  yield;
   const boards: Stop['boards'] = [];
   ['lost', 'moiety', 'give'].forEach((id, i) => {
     const lamp = kit.lantern(P.lamp, 1.05, { intensity: 5, distance: 9, view: `workshop:${id}` });
@@ -279,58 +290,58 @@ export function build(): Stop {
   });
 
   // Lost & Found hangs from the beam, to the right of the shelves.
+  yield;
   const hanging = kit.signBoard(2.7, 2.35, 0, kit.seeded(30));
+  yield;
   hanging.object.position.set(BAY_X[0] + 2.35, 2.2, 0.35);
+  yield;
   hanging.object.add(kit.mesh([-1.05, 1.05].map((x) => kit.place(kit.cylinder(0.025, 0.55, P.ink, undefined, 6, 0.008), { x, y: 1.5 }))));
   // Portrait: a sign on the grass below the shelves.
   // No posts: their foot stones would tip up in front of the leaning face.
+  yield;
   const standing = kit.signBoard(1.98, 1.51, 0, kit.seeded(31));
+  yield;
   standing.object.position.set(BAY_X[0] - 1.1, 0.88, 4.6);
+  yield;
   standing.object.rotation.x = -0.4;
+  yield;
   dynamics.add(hanging.object, standing.object);
 
-  // A key painted on the counter sign while its words are away.
-  const key = (scale: number) => {
-    const ring: [number, number][] = [];
-    for (let i = 0; i <= 16; i++) ring.push([-0.42 + Math.cos(i * 0.3927) * 0.3, Math.sin(i * 0.3927) * 0.3]);
-    const m = mark([
-      ...stroke(ring, 0.075, '#8F5A2E'),
-      ...stroke([[-0.12, 0], [0.7, 0]], 0.075, '#8F5A2E'),
-      ...stroke([[0.45, 0], [0.45, -0.25]], 0.07, '#8F5A2E'),
-      ...stroke([[0.68, 0], [0.68, -0.3]], 0.07, '#8F5A2E'),
-    ]);
-    m.scale.setScalar(scale);
-    m.position.z = 0.04;
-    return m;
-  };
-  const keyMarks = [key(1.2), key(1)];
-  hanging.object.add(keyMarks[0]);
-  standing.object.add(keyMarks[1]);
+  yield;
   boards.push({
     element: '#bay-lost', anchor: hanging.anchor, object: hanging.object, width: 2.7, height: 2.35, cssWidth: 338,
     portrait: { anchor: standing.anchor, object: standing.object, width: 1.98, height: 1.51, cssWidth: 343 },
   });
 
+  yield;
   const title = kit.signBoard(4.6, 1.25, 0, kit.seeded(33));
+  yield;
   title.object.position.set(0, 6.55, -0.2);
   // Its posts stand on the roof.
+  yield;
   title.object.add(kit.mesh([-1.6, 1.6].map((x) => kit.place(kit.cylinder(0.09, 1.4, P.timberDark, undefined, 8, 0.03), { x, y: -1.1, z: -0.15 }))));
-  // Portrait sees the whole length from far off, so it needs a bigger sign.
-  const big = kit.signBoard(9.4, 2.6, 0, kit.seeded(34));
-  big.object.position.set(0, 7.3, -0.1);
-  big.object.add(kit.mesh([-3.4, 3.4].map((x) => kit.place(kit.cylinder(0.17, 2.0, P.timberDark, undefined, 8, 0.05), { x, y: -1.9, z: -0.2 }))));
-  // Its shadow would fall on the roof behind, out of sight from so far.
-  big.object.children[0].castShadow = false;
+  // Portrait starts over the first bay, so its sign stands there.
+  yield;
+  const big = kit.signBoard(5.0, 1.5, 0, kit.seeded(34));
+  yield;
+  big.object.position.set(BAY_X[0], 6.75, 0.3);
+  yield;
+  big.object.add(kit.mesh([-1.8, 1.8].map((x) => kit.place(kit.cylinder(0.1, 1.5, P.timberDark, undefined, 8, 0.03), { x, y: -1.2, z: -0.18 }))));
   dynamics.add(title.object, big.object, rest.dynamics);
+  yield;
   boards.push({
     element: '#workshop-title', anchor: title.anchor, object: title.object, width: 4.6, height: 1.25, cssWidth: 224,
-    portrait: { anchor: big.anchor, object: big.object, width: 9.4, height: 2.6, cssWidth: 150 },
+    portrait: { anchor: big.anchor, object: big.object, width: 5.0, height: 1.5, cssWidth: 200 },
   });
+  yield;
   boards.push(...rest.boards);
 
   // Bay 1 finds that react.
+  yield;
   const X = BAY_X[0];
+  yield;
   const finds = new Group();
+  yield;
   const item = (list: BufferGeometry[], x: number, y: number, z: number, ry = 0, rz = 0): Mesh => {
     const m = kit.mesh(list);
     m.position.set(x, y, z);
@@ -338,30 +349,47 @@ export function build(): Stop {
     finds.add(m);
     return m;
   };
+  yield;
   const bag = item(backpack(kit.seeded(40)), X - 1.95, FLOOR + 1.06, -0.82, 0.22);
+  yield;
   const keys = item(keysOnTag(kit.seeded(41)), X - 1.02, FLOOR + 2.06, -0.68);
+  yield;
   keys.scale.setScalar(1.15);
+  yield;
   const coat = item(hoodie(kit.seeded(42)), X - 3.02, 2.92, BACK + 0.42);
+  yield;
   const flask = item(bottle(kit.seeded(43)), X - 0.55, FLOOR + 1.615, BACK + 0.7);
+  yield;
   const brolly = item(umbrella(kit.seeded(44)), X - 3.15, FLOOR - 0.08, -0.15, 0.3, -0.13);
+  yield;
   brolly.scale.setScalar(1.12);
   // The claim bell is lamp yellow: it marks the bay as something to open.
+  yield;
   const bell = new Mesh(kit.lathe([[0.001, 0.19], [0.06, 0.18], [0.14, 0.13], [0.18, 0.05], [0.21, 0]], 18, P.white), kit.lit(P.lamp));
+  yield;
   bell.position.set(X - 0.55, FLOOR + 1.12, -0.6);
+  yield;
   const bellBase = kit.mesh([
     kit.place(kit.cylinder(0.24, 0.06, P.ink, undefined, 18, 0.015), { y: -0.02 }),
     kit.place(kit.ball(0.04, P.ink, undefined, 1), { y: 0.22 }),
   ]);
+  yield;
   bell.add(bellBase, kit.glow(P.lamp, 0.9, 0.25));
+  yield;
   finds.add(bell);
+  yield;
   dynamics.add(finds);
 
+  yield;
   const base = [bag.position.y, flask.position.y];
+  yield;
   let hover = 0;
+  yield;
   let pending = false;
+  yield;
   let started = -10;
+  yield;
   let lastHover = -1;
-  let view = '';
 
   return {
     id: 'workshop',
@@ -376,11 +404,6 @@ export function build(): Stop {
     }, ...rest.hotspots],
     update(frame: Frame) {
       let changed = rest.update(frame);
-      if (view !== frame.view) {
-        view = frame.view;
-        for (const k of keyMarks) k.visible = view.startsWith('workshop:') && view !== 'workshop:lost';
-        changed = true;
-      }
       if (pending) { started = frame.time; pending = false; }
       const t = frame.time - started;
       const live = !frame.reducedMotion && t >= 0 && t < 1.6;

@@ -12,10 +12,10 @@ export const views: StopViews = {
   ],
   port: [
     // All six tents before any words.
-    v('overview', [], [0, 22, 35], [0, 0.6, 0], 46),
-    close('fire', 'camp-sign', 4.35, 2.0, 4.2),
+    v('overview', [], [0, 23, 25], [0, 1.0, 0.3], 51),
+    close('fire', 'camp-sign', 3.7, 1.55, 4.5),
     close('agency', 'tent-agency', -4.55, 2.7, 0.55),
     close('thirumalai', 'tent-thirumalai', 0, 1.65, -0.75),
-    close('supreme', 'tent-supreme', 4.55, 2.7, 0.55),
+    close('supreme', 'tent-supreme', 4.55, 4.1, 0.55),
   ],
 };

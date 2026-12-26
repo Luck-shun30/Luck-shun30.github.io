@@ -45,7 +45,7 @@ export async function open(browser: Browser, width: number, height: number, prob
   });
   page.on('pageerror', (e) => problems.push(`[pageerror] ${width}x${height} ${e.message}`));
   await page.goto(`${arg('url', 'http://localhost:5199/')}?t=${arg('t', '6')}`);
-  await page.waitForFunction(() => (window as any).__hill?.stats.frames > 0, null, { timeout: 60000 });
+  await page.waitForFunction(() => (window as any).__hill?.stats.ready, null, { timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   return page;

@@ -185,6 +185,10 @@ dialog form { margin-top: 18px; }
 }
 .world .on-board.off { opacity: 0; pointer-events: none; }
 .world .on-board.off * { pointer-events: none; }
+/* Far off: the heading alone, in large type. The rest stays reachable by keyboard. */
+.world .face.on-board.far { align-items: center; text-align: center; padding: 4px; }
+.world .face.on-board.far > :not(h2, h3) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.world .face.on-board.far > h2, .world .face.on-board.far > h3, .world :is(h2, h3).face.on-board.far { margin: 0; font-size: var(--far); line-height: 1.12; }
 .world .face.on-board {
   display: flex;
   flex-direction: column;
@@ -206,7 +210,8 @@ dialog form { margin-top: 18px; }
 .world .on-board h3 { font-size: 30px; }
 .world h2.face.on-board, .world h3.face.on-board { align-items: center; text-align: center; padding: 0 6px; font-size: 44px; }
 .world h3.face.on-board { font-size: 30px; }
-.world .stone .metric { font-size: 46px; }
+.world #ap-scores .stone { padding: 0 4px; }
+.world #ap-scores .metric { font-size: 72px; line-height: 0.92; }
 /* A placeholder sign is cream whatever surface the face will get. */
 .world .face.on-board.temp { color: var(--ink); }
 /* A plaque's button fills it. */

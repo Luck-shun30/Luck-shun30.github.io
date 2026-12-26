@@ -259,42 +259,71 @@ function props(rng: kit.Rng): BufferGeometry[] {
   return out;
 }
 
-export function build(): Stop {
+export function* build(): Generator<void, Stop> {
   const rng = kit.seeded(11);
+  yield;
   const statics = [...building(rng), ...props(rng)];
+  yield;
   const dynamics = new Group();
 
+  yield;
   const scope = telescope();
+  yield;
   dynamics.add(scope.root, windows());
 
+  yield;
   const doorLamp = kit.lantern(P.lamp, 1, { intensity: 14, distance: 10 });
+  yield;
   doorLamp.position.set(DOME.x + 1.75, 2.0, DOME.z + 2.15);
+  yield;
   dynamics.add(doorLamp);
+  yield;
   const postLamp = kit.lantern(P.amber, 1, { intensity: 9 });
+  yield;
   postLamp.position.set(-6.55, 2.25, 2.3);
+  yield;
   dynamics.add(postLamp);
 
+  yield;
   const sign = kit.signBoard(5.2, 3.3, 0.7, kit.seeded(13));
+  yield;
   sign.object.position.set(-3.85, 2.35, 1.2);
+  yield;
   sign.object.rotation.y = 0.07;
   // Portrait: a smaller sign leaning on the grass in front of the dome.
-  const front = kit.signBoard(4.36, 3.24, 0.15, kit.seeded(14));
-  front.object.position.set(2.7, 1.75, 4.6);
+  yield;
+  const front = kit.signBoard(4.36, 2.5, 0.15, kit.seeded(14));
+  yield;
+  front.object.position.set(2.7, 1.2, 5.0);
+  yield;
   front.object.rotation.x = -0.42;
+  yield;
   const plate = kit.plaque(2.7, 1.0, 0.5, kit.seeded(15));
+  yield;
   plate.object.position.set(0.75, 1.05, 3.5);
+  yield;
   plate.object.rotation.y = 0.05;
-  // Portrait: hung from the rim of the drum, over the door.
-  const hung = kit.plaque(3.4, 1.15, 0, kit.seeded(16));
-  hung.object.position.set(DOME.x - 1.25, 3.3, 2.35);
+  // Portrait: a small plate under the telescope, left of the door.
+  yield;
+  const hung = kit.plaque(2.3, 0.95, 0.6, kit.seeded(16));
+  yield;
+  hung.object.position.set(1.15, 2.55, 2.5);
+  yield;
   dynamics.add(sign.object, front.object, plate.object, hung.object);
 
+  yield;
   const REST = -0.56;
+  yield;
   let hover = 0;
+  yield;
   let until = -1;
+  yield;
   let now = 0;
+  yield;
   let angle = REST;
+  yield;
   let opening = false;
+  yield;
   scope.pivot.rotation.x = angle;
 
   return {
@@ -304,11 +333,11 @@ export function build(): Stop {
     boards: [
       {
         element: '#dome-sign', anchor: sign.anchor, object: sign.object, width: 5.2, height: 3.3, cssWidth: 396,
-        portrait: { anchor: front.anchor, object: front.object, width: 4.36, height: 3.24, cssWidth: 343 },
+        portrait: { anchor: front.anchor, object: front.object, width: 4.36, height: 2.5, cssWidth: 343 },
       },
       {
         element: '#telescope-button', anchor: plate.anchor, object: plate.object, width: 2.7, height: 1.0, cssWidth: 216,
-        portrait: { anchor: hung.anchor, object: hung.object, width: 3.4, height: 1.15, cssWidth: 190 },
+        portrait: { anchor: hung.anchor, object: hung.object, width: 2.3, height: 0.95, cssWidth: 170 },
       },
     ],
     hotspots: [{

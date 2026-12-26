@@ -3,11 +3,11 @@
  * back wall; the two results are paper posters pinned to the logs beside it.
  */
 import {
-  Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial,
   Object3D, Sprite, Vector3,
 } from 'three';
 import * as kit from '../kit.ts';
-import { flat, mark, slab, stroke } from './cabin-shapes.ts';
+import { flat, slab } from './cabin-shapes.ts';
 import { CHIMNEY, FLOOR, shell, WALL_Z } from './cabin-shell.ts';
 import { cat, DESK, props } from './cabin-props.ts';
 import type { Board, Frame, Hotspot, Stop } from '../types.ts';
@@ -17,10 +17,10 @@ const BOARD = { x: -3.4, y: 2.95, z: WALL_Z + 0.1, w: 4.5, h: 4.45 };
 const POSTER = { w: 3.1, h: 2.8, y: 3.22 };
 const STEP = 0.25;
 
-interface Poster { pivot: Group; board: Board; lift: number; tilt: number; doodle: Mesh }
+interface Poster { pivot: Group; board: Board; lift: number; tilt: number }
 
 /** A paper poster hanging from one red pin. */
-function poster(id: string, view: string, x: number, tilt: number, doodle: Mesh, rng: kit.Rng): Poster {
+function poster(id: string, x: number, tilt: number, rng: kit.Rng): Poster {
   const { w, h } = POSTER;
   const pivot = new Group();
   const pin = h / 2 - 0.14;
@@ -38,58 +38,50 @@ function poster(id: string, view: string, x: number, tilt: number, doodle: Mesh,
   ], false));
   const anchor = new Object3D();
   anchor.position.z = 0.04;
-  doodle.position.set(0, -0.15, 0.045);
-  sheet.add(surface, anchor, doodle);
+  sheet.add(surface, anchor);
   pivot.add(sheet);
-  doodle.userData.view = view;
-  return { pivot, lift: 0, tilt, doodle, board: { element: id, anchor, width: w, height: h - 0.3, cssWidth: 300, portrait: { cssWidth: 343 } } };
+  return { pivot, lift: 0, tilt, board: { element: id, anchor, width: w, height: h - 0.3, cssWidth: 300, portrait: { cssWidth: 343 } } };
 }
 
-/** A rosette, for the trading result. No words. */
-function rosette(): Mesh {
-  const parts = [
-    ...stroke([[-0.22, -0.1], [-0.42, -0.85], [-0.2, -0.68], [-0.02, -0.82], [0, -0.3]], 0.05, P.navy),
-    ...stroke([[0.22, -0.1], [0.42, -0.85], [0.2, -0.68], [0.02, -0.82], [0, -0.3]], 0.05, P.navy),
-  ];
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    parts.push(kit.place(kit.ball(0.11, P.barn, undefined, 1), { x: Math.cos(a) * 0.4, y: 0.22 + Math.sin(a) * 0.4 }));
-  }
-  parts.push(kit.place(kit.cylinder(0.38, 0.05, P.barn, undefined, 24, 0.015), { rx: Math.PI / 2, y: 0.22 }));
-  parts.push(kit.place(kit.cylinder(0.25, 0.05, P.brass, undefined, 24, 0.015), { rx: Math.PI / 2, y: 0.22, z: 0.04 }));
-  return mark(parts);
-}
-
-/** Two crossed hockey sticks and a puck. */
-function sticks(): Mesh {
-  return mark([
-    ...stroke([[-0.75, 0.6], [0.35, -0.5], [0.75, -0.45]], 0.065, P.timber),
-    ...stroke([[0.75, 0.6], [-0.35, -0.5], [-0.75, -0.45]], 0.065, P.timberDark, 0.05),
-    kit.place(kit.cylinder(0.19, 0.08, P.ink, undefined, 20, 0.03), { rx: Math.PI / 2, y: -0.72 }),
-  ]);
-}
-
-export function build(): Stop {
+export function* build(): Generator<void, Stop> {
   const rng = kit.seeded(51);
+  yield;
   const marks = [0, 1, 2, 3, 4].map((i) => BOARD.x + (i - 2) * 0.62);
-  const statics = [...shell(rng), ...props(rng, BOARD, marks)];
+  yield;
+  const statics = shell(rng);
+  yield;
+  statics.push(...props(rng, BOARD, marks));
+  yield;
   statics.push(...kit.scatter(rng, 14, 2.6, 70, [[6.0, -1.2, 1.1], [-5.6, -1.2, 1.0], [-4.3, -1.2, 0.8]]).map((g) => g.translate(0, 0, 2.9)));
+  yield;
   for (const [x, z, h, v] of [[-7.35, -3.2, 3.6, 0], [7.4, -3.4, 4.2, 3]]) statics.push(...kit.placeAll(kit.pine(h, v, rng), { x, z }));
 
+  yield;
   const dynamics = new Group();
 
   // The slate. Its frame is static; the slate and the step marks are the hotspot.
+  yield;
   const chalk = new Group();
+  yield;
   const slate = flat(BOARD.w, BOARD.h, 0.04, '#243B34');
+  yield;
   slate.position.set(BOARD.x, BOARD.y, BOARD.z);
+  yield;
   const boardAnchor = new Object3D();
   // The text stops short of the foot of the slate, clear of the step marks.
+  yield;
   boardAnchor.position.set(BOARD.x, BOARD.y + 0.12, BOARD.z + 0.03);
+  yield;
   const trayY = BOARD.y - BOARD.h / 2 - 0.18 + 0.19;
+  yield;
   const bulbs = new InstancedMesh(kit.ball(0.115, P.white, undefined, 2), new MeshBasicMaterial({ toneMapped: false }), 5);
+  yield;
   bulbs.instanceMatrix.setUsage(DynamicDrawUsage);
+  yield;
   const off = new Color('#5F7A6C');
+  yield;
   const on = new Color(P.lamp);
+  yield;
   const halos: Sprite[] = marks.map((x, i) => {
     bulbs.setMatrixAt(i, new Matrix4().makeTranslation(x, trayY, BOARD.z + 0.3));
     bulbs.setColorAt(i, off);
@@ -99,21 +91,19 @@ export function build(): Stop {
     chalk.add(halo);
     return halo;
   });
-  // From the posters' side the slate carries a chalk doodle instead of text.
-  const doodle = mark([
-    ...stroke([[-1.6, 0.5], [-0.8, 1.1], [0.1, 0.4], [0.9, 0.9], [1.6, 0.2]], 0.03, '#C9D6CD'),
-    ...[[-1.6, 0.5], [-0.8, 1.1], [0.1, 0.4], [0.9, 0.9], [1.6, 0.2]].map(([x, y]) => kit.place(kit.ball(0.09, P.white, undefined, 1), { x, y })),
-    ...stroke([[-1.5, -0.9], [-0.3, -0.9]], 0.03, '#C9D6CD'),
-    ...stroke([[-1.5, -1.25], [0.5, -1.25]], 0.03, '#C9D6CD'),
-  ]);
-  doodle.position.set(BOARD.x, BOARD.y, BOARD.z + 0.02);
+  yield;
   chalk.add(slate, bulbs);
-  dynamics.add(chalk, boardAnchor, doodle);
+  yield;
+  dynamics.add(chalk, boardAnchor);
 
   // Lamp yellow lantern on the porch beam: this stop has something to open.
+  yield;
   const lantern = kit.lantern(P.lamp, 1.05, { intensity: 6, distance: 9, view: 'cabin:chalkboard' });
+  yield;
   lantern.position.set(-5.75, 4.75, -0.6);
+  yield;
   dynamics.add(lantern);
+  yield;
   for (const [x, y, z, intensity] of [[6.3, 2.3, -2.2, 5], [1.8, 4.4, -0.8, 5]]) {
     const l = kit.lightSource({ color: P.amber, intensity, distance: 9 });
     l.position.set(x, y, z);
@@ -121,31 +111,46 @@ export function build(): Stop {
   }
 
   // The plain blue screen.
+  yield;
   const screen = flat(0.78, 0.52, 0.05, '#4F8FB5');
+  yield;
   screen.position.set(DESK.x - 0.2, DESK.y + 0.56, DESK.z - 0.1 + 0.215);
+  yield;
   dynamics.add(screen);
 
+  yield;
   const posters = [
-    poster('#poster-kansas', 'cabin:kansas', 1.1, 0.022, rosette(), kit.seeded(61)),
-    poster('#poster-wharton', 'cabin:wharton', 4.56, -0.028, sticks(), kit.seeded(62)),
+    poster('#poster-kansas', 1.1, 0.022, kit.seeded(61)),
+    poster('#poster-wharton', 4.56, -0.028, kit.seeded(62)),
   ];
+  yield;
   dynamics.add(...posters.map((p) => p.pivot));
 
+  yield;
   const sleeper = kit.mesh(cat(kit.seeded(63)), false);
+  yield;
   sleeper.position.set(-0.55, FLOOR + 0.3, -1.55);
+  yield;
   dynamics.add(sleeper);
 
   // Chimney smoke: soft puffs that rise, swell and thin out.
+  yield;
   const PUFFS = 7;
+  yield;
   const smoke = new InstancedMesh(
     kit.ball(0.3, P.white, undefined, 1),
     new MeshStandardMaterial({ color: '#9FB6C2', transparent: true, opacity: 0.32, depthWrite: false, roughness: 1 }),
     PUFFS,
   );
+  yield;
   smoke.instanceMatrix.setUsage(DynamicDrawUsage);
+  yield;
   smoke.frustumCulled = false;
+  yield;
   const puff = new Matrix4();
+  yield;
   const at = new Vector3();
+  yield;
   const drift = (time: number) => {
     for (let i = 0; i < PUFFS; i++) {
       const k = (time * 0.09 + i / PUFFS) % 1;
@@ -155,21 +160,29 @@ export function build(): Stop {
     }
     smoke.instanceMatrix.needsUpdate = true;
   };
+  yield;
   drift(0);
+  yield;
   dynamics.add(smoke);
 
+  yield;
   const boards: Stop['boards'] = [
     { element: '#cabin-board', anchor: boardAnchor, width: BOARD.w, height: BOARD.h - 0.25, cssWidth: 440, portrait: { cssWidth: 356 } },
     ...posters.map((p) => p.board),
   ];
 
+  yield;
   let hover = 0;
+  yield;
   let pressed = false;
+  yield;
   let activated = -100;
+  yield;
   let lighting = -1;
+  yield;
   let shown = -1;
-  let view = '';
 
+  yield;
   const hotspots: Hotspot[] = [
     { object: chalk, control: '#apex-button', onHover: (a) => { hover = a; }, onActivate: () => { pressed = true; } },
     // Posters are not buttons: hovering the paper only lifts it off its pin.
@@ -214,13 +227,6 @@ export function build(): Stop {
       const close = frame.near > 0.2;
       if (sleeper.visible !== close) {
         for (const o of [sleeper, screen, chalk, ...posters.map((p) => p.pivot)]) o.visible = close;
-        moved = true;
-      }
-      if (view !== frame.view) {
-        view = frame.view;
-        const here = view.startsWith('cabin:');
-        doodle.visible = here && view !== 'cabin:chalkboard';
-        for (const p of posters) p.doodle.visible = here && view !== 'cabin:posters' && view !== p.doodle.userData.view;
         moved = true;
       }
       if (!frame.reducedMotion && frame.near > 0.4) {

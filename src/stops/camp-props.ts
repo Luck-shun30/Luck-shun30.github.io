@@ -159,8 +159,8 @@ export function campProps(width: number, depth: number): BufferGeometry[] {
     ...kit.placeAll(mug(P.barn, rng), { x: -2.5, y: 0.47, z: 3.75 }),
     ...kit.placeAll(mug(P.cream, rng), { x: -2.55, y: 0.47, z: 4.18, ry: 2.4 }),
   );
-  stump(1.95, 4.3, 0.28, 0.22);
-  out.push(...kit.placeAll(rocket(rng), { x: 1.95, y: 0.22, z: 4.3, s: 0.72 }));
+  stump(1.2, 4.3, 0.28, 0.22);
+  out.push(...kit.placeAll(rocket(rng), { x: 1.2, y: 0.22, z: 4.3, s: 0.72 }));
 
   // Firewood and an axe block at the left, a pack at the right edge of the fire.
   for (const [dx, dy] of [[0, 0], [0.3, 0], [0.15, 0.26]]) out.push(...kit.placeAll(kit.log(0.9, 0.15, rng), { ry: Math.PI / 2, x: 6.8 + dx, y: 0.16 + dy, z: 1.9 }));
@@ -191,9 +191,9 @@ export interface CampSign {
 }
 
 /** A board of carved half logs between two post logs, with a smooth face for the words. */
-export function campSign(rng: kit.Rng, width: number, height: number, z = 3.65): CampSign {
+export function campSign(rng: kit.Rng, width: number, height: number, z = 3.65, x = 4.35): CampSign {
   const object = new Group();
-  object.position.set(4.35, 0.12 + height / 2, z);
+  object.position.set(x, 0.12 + height / 2, z);
   object.rotation.set(-0.28, -0.13, 0);
   const parts: BufferGeometry[] = [];
   for (const s of [-1, 1]) {

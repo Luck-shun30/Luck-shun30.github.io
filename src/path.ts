@@ -56,6 +56,7 @@ export interface Pose {
   /** Lens shift as a fraction of the viewport (see camera.setViewOffset). */
   ox: number;
   oy: number;
+  crest?: [number, number];
 }
 
 export const newPose = (): Pose => ({ position: new Vector3(), target: new Vector3(), fov: 35, ox: 0, oy: 0 });
@@ -66,7 +67,7 @@ export function basePose(view: PathView, aspect: number): Pose {
   let fov = view.fov;
   // Narrow landscape windows widen the lens so nothing is cropped at the sides.
   if (aspect >= 1 && aspect < 1.6) fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * (1.6 / aspect)) * 180) / Math.PI;
-  return { position: toWorld(t, new Vector3(...view.position)), target: toWorld(t, new Vector3(...view.target)), fov, ox: 0, oy: 0 };
+  return { position: toWorld(t, new Vector3(...view.position)), target: toWorld(t, new Vector3(...view.target)), fov, ox: 0, oy: 0, crest: view.crest };
 }
 
 /* Interpolation goes round the hill's axis, so the camera can never cut through it. */
@@ -97,6 +98,11 @@ export function poseAt(u: number, poses: Pose[], out: Pose): Pose {
   const b = poses[j];
   mixCyl(a.position, b.position, f, out.position);
   mixCyl(a.target, b.target, f, out.target);
+  if (b.crest) {
+    const swell = Math.sin(Math.PI * f);
+    out.position.y += b.crest[0] * swell;
+    out.target.y += b.crest[1] * swell;
+  }
   out.fov = lerp(a.fov, b.fov, f);
   out.ox = lerp(a.ox, b.ox, f);
   out.oy = lerp(a.oy, b.oy, f);

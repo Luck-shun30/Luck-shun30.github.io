@@ -1,23 +1,26 @@
 /** The 3D world: renderer, camera, loop and wiring. Loaded after the HTML has painted. */
 import {
-  ACESFilmicToneMapping, Group, Mesh, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Sprite,
-  Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, BufferGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh,
+  MeshBasicMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, PointLight, Points, PointsMaterial, Scene, Sprite, Vector3, WebGLRenderer,
 } from 'three';
-import { applyAO } from './ao.ts';
+import { applyAO, parseAO } from './ao.ts';
+import { Batch, UNDRAWN } from './batch.ts';
 import { Boards } from './boards.ts';
 import { fitPose } from './fit.ts';
 import { Hotspots } from './hotspots.ts';
-import { GROUND_MESHES } from './hill.ts';
+import * as kit from './kit.ts';
 import { paintMaterial, type LampData } from './kit.ts';
-import { buildLife } from './life.ts';
+import { pathLamps } from './hill.ts';
+import { buildLife, type Life } from './life.ts';
 import { NameStars } from './name.ts';
+import { Occluders } from './occlude.ts';
 import {
   basePose, dawnAt, measureRests, newPose, PER_VIEW, poseAt, progressAt, stopAt, terrace, terraces, viewList,
   type PathView, type Pose, type Rest,
 } from './path.ts';
 import { loadStars, Sky } from './sky.ts';
-import type { Frame, StopId } from './types.ts';
-import { buildWorld } from './world.ts';
+import type { Frame, Stop, StopId } from './types.ts';
+import { type Built, type Chunk, landChunks, stopChunk } from './world.ts';
 
 const MAX_RATIO = 1.75;
 const LIGHTS = 3;
@@ -26,6 +29,28 @@ const SMOOTH = 0.25;
 const BUSY_MS = 1000;
 /** Otherwise ambient motion is drawn no more often than this (30fps). */
 const IDLE_MS = 1000 / 30 - 4;
+
+/** Longest stretch of building, in ms, before the page is given a turn. */
+const SLICE = 10;
+
+const turn = () => new Promise<void>((done) => {
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => done();
+  channel.port2.postMessage(0);
+});
+
+/** Runs a builder in slices. */
+async function sliced<T>(steps: Generator<void, T>): Promise<T> {
+  let since = performance.now();
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (performance.now() - since > SLICE) {
+      await turn();
+      since = performance.now();
+    }
+  }
+}
 
 export interface Engine {
   react(control: HTMLElement): number;
@@ -56,56 +81,44 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   const frozen = params.has('t') ? Number(params.get('t')) : null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const [stars, ao] = await Promise.all([
-    loadStars(`${import.meta.env.BASE_URL}stars.bin`),
-    fetch(`${import.meta.env.BASE_URL}ao.bin`).then((r) => (r.ok ? r.arrayBuffer() : new ArrayBuffer(0))),
-  ]);
+  const aoFile = fetch(`${import.meta.env.BASE_URL}ao.bin`).then((r) => (r.ok ? r.arrayBuffer() : new ArrayBuffer(0))).then(parseAO);
+  const stars = await loadStars(`${import.meta.env.BASE_URL}stars.bin`);
 
-  const world = buildWorld();
-  if (!applyAO(world.statics, ao)) console.warn('Baked shading is stale or missing: run `npm run bake`.');
-
+  // Context, stars and sky each get a turn of their own, so none adds up to a stall.
+  await turn();
   const scene = new Scene();
+  scene.matrixWorldAutoUpdate = false;
   const sky = new Sky();
   scene.fog = sky.fog;
   scene.add(sky.group, sky.key, sky.key.target, sky.hemi);
 
-  world.statics.forEach((g, i) => {
-    const m = new Mesh(g, paintMaterial);
-    // The open ground skips the shadow pass; its shading is baked.
-    m.castShadow = i >= GROUND_MESHES;
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    scene.add(m);
-  });
-
-  const groups = new Map<StopId, Group>();
-  for (const stop of world.stops) {
-    const t = terrace(stop.id);
-    const g = new Group();
-    g.position.copy(t.position);
-    g.rotation.y = t.yaw;
-    g.add(stop.dynamics);
-    scene.add(g);
-    groups.set(stop.id, g);
+  interface Live {
+    stop: Stop;
+    order: number;
+    group: Group;
+    statics: Mesh;
+    batch: Batch;
+    casters: Object3D[];
+    glows: Sprite[];
+    away: number;
   }
-  const life = buildLife();
-  scene.add(life.object);
-  scene.updateMatrixWorld(true);
+  const built: Live[] = [];
+  const groups = new Map<StopId, Group>();
+  let life: Life | null = null;
+  const trees: Mesh[] = [];
+  /** The planting of each leg, drawn only while the camera is near it. */
+  const dressing: { mesh: Mesh; leg: number }[] = [];
+  let treesCast = true;
 
   interface Lamp { data: LampData; position: Vector3; glow?: Sprite }
   const lamps: Lamp[] = [];
-  scene.traverse((o) => {
-    if (o.userData.lamp) {
-      const glow = o.parent?.children.find((c) => (c as Sprite).isSprite) as Sprite | undefined;
-      lamps.push({ data: o.userData.lamp as LampData, position: o.getWorldPosition(new Vector3()), glow });
-    }
-  });
   const points = Array.from({ length: LIGHTS }, () => {
     const l = new PointLight('#ffffff', 0, 10, 1.6);
     scene.add(l);
     return l;
   });
 
+  await turn();
   const camera = new PerspectiveCamera(35, 1, 0.5, 2000);
   const pose = newPose();
   const name = new NameStars(stars);
@@ -132,8 +145,9 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     markDirty();
   };
 
-  const boards = new Boards(world.stops.flatMap((s) => s.boards.map((board) => ({ board, stop: s.id }))));
-  const hotspots = new Hotspots(world.stops.flatMap((s) => s.hotspots), camera, markDirty);
+  const occluders = new Occluders();
+  const boards = new Boards(occluders);
+  const hotspots = new Hotspots(camera, markDirty);
 
   const viewIndex = () => Math.round(progressAt(window.scrollY, rests));
 
@@ -141,6 +155,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     window.scrollTo({ top: rests[i].from + 1, behavior: 'instant' });
     u = i;
     velocity = 0;
+    boards.stale();
     markDirty();
   };
 
@@ -163,19 +178,10 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
 
     boards.prepare(portrait);
     scene.updateMatrixWorld(true);
-    const scales = new Map<string, number>();
-    poses = views.map((view) => {
-      const boxes = boards.boxes(view);
-      const fit = fitPose(basePose(view, camera.aspect), boxes, width, height);
-      boxes.forEach((box, i) => scales.set(box.id, Math.min(fit.scales[i], scales.get(box.id) ?? Infinity)));
-      return fit.pose;
-    });
-    boards.settle(scales);
+    poses = [];
+    fit();
 
-    // The name and moon are composed for the first view at this shape.
-    aim(poses[0]);
-    name.layout(camera, width, height, portrait ? 74 : 0);
-    sky.placeMoon(camera, portrait ? 0.7 : 0.87, portrait ? 0.42 : 0.3);
+    compose();
     if (!starsAdded) {
       sky.setStars(stars, name.used);
       starsAdded = true;
@@ -190,6 +196,27 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
       jumpTo(i >= 0 ? i : views.findIndex((v) => v.stop === was.stop));
     }
     shape = next;
+  };
+
+  /** Fits the camera to each view's faces, for one stop or all of them. */
+  const fit = (only?: StopId) => {
+    const scales = new Map<string, number>();
+    views.forEach((view, at) => {
+      if (only && view.stop !== only) return;
+      const boxes = boards.boxes(view);
+      const fitted = fitPose(basePose(view, camera.aspect), boxes, width, height);
+      boxes.forEach((box, i) => scales.set(box.id, Math.min(fitted.scales[i], scales.get(box.id) ?? Infinity)));
+      poses[at] = fitted.pose;
+    });
+    boards.settle(scales, only);
+    boards.stale();
+  };
+
+  /** The name and moon are composed for the first view at this shape. */
+  const compose = () => {
+    aim(poses[0]);
+    name.layout(camera, width, height, portrait ? 74 : 0);
+    sky.placeMoon(camera, portrait ? 0.7 : 0.87, portrait ? 0.42 : 0.3);
   };
 
   const aim = (p: Pose) => {
@@ -215,6 +242,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
 
   let u = 0;
   let velocity = 0;
+  await turn();
   // `.world` changes the page layout, so it must be on before rests are measured.
   const root = document.documentElement;
   root.classList.add('world');
@@ -253,7 +281,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   let wasBusy = false;
   const lastTarget = new Vector3(1e9, 0, 0);
   let lastDawn = -1;
-  const stats = { calls: 0, triangles: 0, frameMs: 0, ratio, frames: 0, u: 0 };
+  const stats = { calls: 0, triangles: 0, frameMs: 0, ratio, frames: 0, u: 0, ready: false };
 
   const tick = (now: number) => {
     const raw = now - last;
@@ -296,23 +324,46 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     const active = views[Math.round(u)];
     fact = views[Math.round(goal)].faces.includes(fact) ? fact : (views[Math.round(goal)].faces[0] ?? '');
     const at = stopAt(u, views);
-    world.stops.forEach((stop, order) => {
-      const away = Math.abs(at - order);
-      const group = groups.get(stop.id)!;
+    for (const d of dressing) d.mesh.visible = Math.abs(at - d.leg - 0.5) < (portrait ? 0.9 : 1.2);
+    const reading = new Set<StopId>();
+    for (const b of built) {
+      const { stop, group } = b;
+      const away = Math.abs(at - b.order);
       const visible = away < 2.2;
       if (group.visible !== visible) {
         group.visible = visible;
         shadowDirty = true;
       }
-      if (!visible || !stop.update) return;
+      if (away < 0.99) reading.add(stop.id);
+      // Shadows only from the stops close enough to show them.
+      if ((away < 0.75) !== (b.away < 0.75)) {
+        for (const c of b.casters) c.castShadow = away < 0.75;
+        shadowDirty = true;
+      }
+      const casting = away < (portrait ? 0.6 : 1.2);
+      if (casting !== b.statics.castShadow) {
+        b.statics.castShadow = casting;
+        shadowDirty = true;
+      }
+      // Far lamps keep their light but not their halo.
+      if ((away < 1.5) !== (b.away < 1.5)) for (const g of b.glows) g.layers.set(away < 1.5 ? 0 : UNDRAWN);
+      b.away = away;
+      if (!visible || !stop.update) continue;
       const frame: Frame = { time, dt, dawn, near: Math.max(0, 1 - away), reducedMotion, view: active.id, portrait };
       if (stop.update(frame)) {
         ambient = true;
         shadowDirty = true;
       }
-    });
+    }
 
     poseAt(u, poses, pose);
+    // On a phone's close-ups the trees are too far off for their shadows to show.
+    const woods = !portrait || pose.position.distanceTo(pose.target) > 16;
+    if (woods !== treesCast) {
+      treesCast = woods;
+      for (const t of trees) t.castShadow = woods;
+      shadowDirty = true;
+    }
     aim(pose);
     camera.translateX(parallax.x * 0.7);
     camera.translateY(-parallax.y * 0.4);
@@ -324,7 +375,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     if (name.update(time, u, night, ratio, reducedMotion)) ambient = true;
     // The sky also runs its shooting star, so it is asked every frame.
     if (sky.update(camera, pose.target, dawn, time, ratio, height) && !reducedMotion) ambient = true;
-    if (life.update({ time, dt, dawn, camera, view: active.id, faces: boards.rects(), reducedMotion })) ambient = true;
+    if (life?.update({ time, dt, dawn, camera, view: active.id, faces: boards.rects(), reducedMotion })) ambient = true;
 
     if (!dirty && !(ambient && (now - lastInput < BUSY_MS || now - lastDraw >= IDLE_MS))) {
       wasBusy = false;
@@ -333,8 +384,12 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     dirty = false;
     ambient = false;
     lastDraw = now;
+    scene.updateMatrixWorld();
     // Faces first: a temporary surface must be in the frame that shows its text.
-    if (boards.update(camera, u, views, width, height)) shadowDirty = true;
+    if (boards.update(camera, reading, views[Math.round(goal)].id, width, height, now)) shadowDirty = true;
+    // The camera came to rest between two looks: take one more.
+    if (boards.pending) dirty = true;
+    for (const b of built) if (b.group.visible) b.batch.sync();
 
     // Lend the real lights to the lamps nearest the view.
     const near = lamps
@@ -394,11 +449,112 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     stats.ratio = ratio;
   };
 
-  // Compile every material up front so the first scroll does not hitch.
-  renderer.compile(scene, camera);
-  // First frame before the page switches over, so there is never a blank flash.
+  /** Adds one static mesh with its baked shading. */
+  const addChunk = async (chunk: Chunk) => {
+    if (!applyAO(chunk.geometry, ao)) console.warn('Baked shading is stale or missing: run `npm run bake`.');
+    occluders.addStatic(chunk.geometry, chunk.parts);
+    const mesh = new Mesh(chunk.geometry, paintMaterial);
+    // The open ground skips the shadow pass; its shading is baked.
+    mesh.castShadow = chunk.kind !== 'ground' && chunk.kind !== 'dressing';
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    if (chunk.kind === 'ground') mesh.userData.ground = true;
+    if (chunk.walk) mesh.userData.walk = chunk.walk;
+    if (chunk.kind === 'trees') {
+      trees.push(mesh);
+      mesh.castShadow = treesCast;
+    }
+    await renderer.compileAsync(mesh, camera, scene);
+    if (chunk.kind === 'dressing') dressing.push({ mesh, leg: chunk.leg! });
+    scene.add(mesh);
+    mesh.updateMatrixWorld();
+    shadowDirty = true;
+    markDirty();
+    return mesh;
+  };
+
+  const addStop = async ({ stop, chunk }: Built, order: number) => {
+    const statics = await addChunk(chunk);
+    await turn();
+    const t = terrace(stop.id);
+    const group = new Group();
+    group.position.copy(t.position);
+    group.rotation.y = t.yaw;
+    group.add(stop.dynamics);
+    group.updateMatrixWorld(true);
+    const batch = new Batch(group);
+    const casters: Object3D[] = [];
+    const glows: Sprite[] = [];
+    group.traverse((o) => {
+      if (o.castShadow) casters.push(o);
+      if ((o as Sprite).isSprite) glows.push(o as Sprite);
+      if (o.userData.lamp) {
+        const glow = o.parent?.children.find((c) => (c as Sprite).isSprite) as Sprite | undefined;
+        lamps.push({ data: o.userData.lamp as LampData, position: o.getWorldPosition(new Vector3()), glow });
+      }
+    });
+    await turn();
+    await renderer.compileAsync(group, camera, scene);
+    scene.add(group);
+    groups.set(stop.id, group);
+    occluders.addMoving(group);
+    built.push({ stop, order, group, statics, batch, casters, glows, away: 0 });
+    hotspots.add(stop.hotspots);
+    boards.add(stop.boards.map((board) => ({ board, stop: stop.id })));
+    scene.updateMatrixWorld(true);
+    await turn();
+    boards.prepare(portrait, stop.id);
+    fit(stop.id);
+    // The first view's lens is only settled once its faces are in.
+    if (order === 0) compose();
+    shadowDirty = true;
+    markDirty();
+  };
+
+  /** The lit glass of the lanterns along the path, all in two draws. */
+  const pathLights = (): Object3D[] => {
+    const at = terraces.slice(0, -1).flatMap((_, leg) => pathLamps(leg));
+    const glass = new InstancedMesh(new CylinderGeometry(0.11, 0.11, 0.3, 8), new MeshBasicMaterial({ color: kit.P.amber, toneMapped: false }), at.length);
+    at.forEach((p, i) => glass.setMatrixAt(i, new Matrix4().makeTranslation(p.x, p.y, p.z)));
+    const halo = kit.glow(kit.P.amber, 1, 0.5).material;
+    const haloes = new Points(new BufferGeometry().setFromPoints(at), new PointsMaterial({
+      map: halo.map, color: halo.color, size: 2.4, opacity: 0.5, transparent: true, depthWrite: false, blending: halo.blending,
+    }));
+    glass.computeBoundingSphere();
+    for (const o of [glass, haloes]) o.updateMatrixWorld();
+    return [glass, haloes];
+  };
+
+  // The sky and the name first.
+  await turn();
+  await renderer.compileAsync(scene, camera);
   tick(performance.now());
   renderer.setAnimationLoop(tick);
+
+  // Then the stop the visitor is on, the hill, and the rest outwards from there.
+  const first = views[Math.round(u)].order;
+  const ao = await aoFile;
+  await addStop(await sliced(stopChunk(first)), first);
+  const rest = async () => {
+    await turn();
+    for (const chunk of await sliced(landChunks())) {
+      await addChunk(chunk);
+      await turn();
+    }
+    for (const order of terraces.map((_, i) => i).filter((i) => i !== first).sort((a, b) => Math.abs(a - first) - Math.abs(b - first))) {
+      await addStop(await sliced(stopChunk(order)), order);
+      await turn();
+    }
+    scene.add(...pathLights());
+    life = await sliced(buildLife());
+    await turn();
+    scene.add(life.object);
+    boards.verify();
+    stats.ready = true;
+    markDirty();
+  };
+  rest().catch((e: unknown) => console.error(e));
+
   document.addEventListener('visibilitychange', () => {
     last = performance.now();
     wasBusy = false;
@@ -421,7 +577,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
       },
     });
   }
-  void document.fonts.ready.then(resize);
+  if (document.fonts.status !== 'loaded') void document.fonts.ready.then(resize);
 
   return {
     react: (control) => hotspots.activate(control, reduced.matches),
