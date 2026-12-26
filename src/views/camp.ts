@@ -2,17 +2,20 @@ import type { StopViews } from '../types.ts';
 import { viewsAt } from './make.ts';
 
 const v = viewsAt(0.6);
-const close = (name: string, face: string, x: number) => v(name, [face], [x, 5.5, 15], [x, 1.8, 0], 46);
+const close = (name: string, face: string, x: number, y: number, z: number) =>
+  v(name, [face], [x * 0.7, y + 6.8, z + 9.5], [x, y, z], 46);
 
 export const views: StopViews = {
   land: [
-    v('fire', ['camp-sign'], [0, 6, 17], [0, 2.2, 0]),
-    v('tents', ['tent-agency', 'tent-thirumalai', 'tent-supreme'], [0, 8, 21], [0, 2, -1]),
+    v('fire', ['camp-sign'], [0, 9.5, 16.5], [0, 2.1, 0]),
+    v('tents', ['tent-agency', 'tent-thirumalai', 'tent-supreme'], [0, 13.2, 16], [0, 1.9, -0.2]),
   ],
   port: [
-    close('fire', 'camp-sign', 0),
-    close('agency', 'tent-agency', -3.5),
-    close('thirumalai', 'tent-thirumalai', 0.5),
-    close('supreme', 'tent-supreme', 3.5),
+    // All six tents before any words.
+    v('overview', [], [0, 22, 35], [0, 0.6, 0], 46),
+    close('fire', 'camp-sign', 4.35, 2.0, 4.2),
+    close('agency', 'tent-agency', -4.55, 2.7, 0.55),
+    close('thirumalai', 'tent-thirumalai', 0, 1.65, -0.75),
+    close('supreme', 'tent-supreme', 4.55, 2.7, 0.55),
   ],
 };
