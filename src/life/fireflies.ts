@@ -26,6 +26,8 @@ export class Fireflies {
   private next = 0;
   private clock = 0;
   private strength = { value: 0 };
+  /** A phone's are a little bigger and brighter. */
+  private boost = { value: 1 };
 
   constructor() {
     for (let i = 0; i < this.seed.length; i++) this.seed[i] = Math.random();
@@ -35,17 +37,17 @@ export class Fireflies {
     g.setAttribute('glow', new BufferAttribute(this.glow, 1));
     g.setAttribute('size', new BufferAttribute(this.size, 1));
     const material = new ShaderMaterial({
-      uniforms: { uHeight: this.viewport, uStrength: this.strength },
+      uniforms: { uHeight: this.viewport, uStrength: this.strength, uBoost: this.boost },
       vertexShader: `
         attribute float glow; attribute float size;
-        uniform float uHeight; uniform float uStrength;
+        uniform float uHeight; uniform float uStrength; uniform float uBoost;
         varying float vGlow; varying float vNear;
         void main() {
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = min(size * 2.6 * uHeight * projectionMatrix[1][1] * 0.5 / -mv.z, uHeight * 0.05);
-          gl_PointSize = max(gl_PointSize, uHeight * 0.006);
-          vGlow = glow * uStrength;
+          gl_PointSize = min(size * 2.6 * uBoost * uHeight * projectionMatrix[1][1] * 0.5 / -mv.z, uHeight * 0.05 * uBoost);
+          gl_PointSize = max(gl_PointSize, uHeight * 0.006 * uBoost);
+          vGlow = glow * uStrength * uBoost;
           vNear = smoothstep(13.0, 6.0, -mv.z);
         }`,
       fragmentShader: `
@@ -102,6 +104,7 @@ export class Fireflies {
 
   /** True while anything is changing. */
   update(view: View, finder: Finder, land: Terrain, dt: number, dawn: number, still: boolean): boolean {
+    this.boost.value = view.width < view.height ? 1.4 : 1;
     const t = Math.max(0, Math.min(1, (dawn - 0.62) / 0.18));
     this.strength.value = 1 - t * t * (3 - 2 * t);
     this.points.visible = this.strength.value > 0.001;

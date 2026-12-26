@@ -339,7 +339,7 @@ export function* build(): Generator<void, Stop> {
 
   // A broad sign for wide screens and a taller one for phones, on one spot.
   yield;
-  const sign = campSign(kit.seeded(204), 4.3, 2.3, 4.55, 4.0);
+  const sign = campSign(kit.seeded(204), 4.3, 2.3, 4.55, 4.3);
   yield;
   const tall = campSign(kit.seeded(206), 3.4, 2.75, 4.5, 3.7);
   yield;

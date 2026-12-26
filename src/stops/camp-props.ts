@@ -136,7 +136,7 @@ export function campProps(width: number, depth: number): BufferGeometry[] {
   for (const [x, z, ry] of [[FIRE.x - 0.5, 4.1, 0.14], [FIRE.x + 1.7, 2.45, 1.35]]) {
     out.push(...kit.placeAll(kit.log(1.55, 0.21, rng), { ry, x, y: 0.22, z }));
   }
-  out.push(...kit.placeAll(fox(rng), { x: 1.05, z: 3.65, ry: -0.35 }));
+  out.push(...kit.placeAll(fox(rng), { x: 0.55, z: 3.55, ry: -0.35 }));
 
   // Marshmallow sticks leaning in from the near log.
   for (const [dx, lean] of [[-0.15, 0.0], [0.25, -0.35]]) {
@@ -176,7 +176,7 @@ export function campProps(width: number, depth: number): BufferGeometry[] {
 
   out.push(...kit.scatter(rng, width - 1, depth - 0.8, 150, [
     [FIRE.x, FIRE.z, 1.5], [-5.25, 3.0, 1.4], [-4.75, -0.5, 2.2], [0, -1.9, 2.2], [4.75, -0.5, 2.2], [-2.45, -3.6, 1.6], [2.45, -3.6, 1.6],
-    [4.4, 3.8, 1.4], [-2.8, 3.9, 0.7], [1.55, 3.75, 0.7], [2.85, 4.15, 0.5], [-0.9, 4.1, 0.9],
+    [4.4, 3.8, 1.4], [-2.8, 3.9, 0.7], [1.05, 3.65, 0.7], [2.85, 4.15, 0.5], [-0.9, 4.1, 0.9],
   ]));
   return out;
 }

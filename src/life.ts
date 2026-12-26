@@ -10,7 +10,7 @@ import type { ScreenRect } from './boards.ts';
 import { Animal, type Pace } from './life/animal.ts';
 import { Fireflies } from './life/fireflies.ts';
 import type { Species } from './life/models.ts';
-import { Finder, hitsFace, newRoute, screenBox, STEP, type Body, type Route, type View } from './life/routes.ts';
+import { bodyAt, Finder, hitsFace, newRoute, portrait, screenBox, STEP, type Body, type Route, type View, type Want } from './life/routes.ts';
 import { Terrain } from './life/terrain.ts';
 
 export interface LifeFrame {
@@ -37,11 +37,12 @@ export interface Life {
 
 /** Never more than this many animals out at once. */
 const MOST = 3;
+/** Ways across a view that are kept, so that the next animal need not be searched for. */
+const KEPT = 6;
 
 interface Actor {
   animal: Animal;
-  /** Scale on a wide screen. */
-  full: number;
+  want: Want;
   body: Body;
   route: Route;
   active: boolean;
@@ -53,13 +54,18 @@ interface Actor {
   pace: Pace;
   /** Pace after the stop. */
   then: Pace;
+  /** After stopping, goes back the way it came. */
+  duck: boolean;
+  seen: boolean;
   unseen: number;
 }
 
-/** Scale and, for each, how likely it is to be picked. */
-const CAST: [Species, number][] = [['fox', 1.15], ['doe', 1.1], ['buck', 1.12], ['rabbit', 1.25], ['rabbit', 0.98], ['rabbit', 0.9], ['raccoon', 1.45]];
-type Kind = 'fox' | 'doe' | 'buck' | 'rabbits' | 'raccoon';
-const WEIGHTS: Record<Kind, number> = { fox: 3, doe: 2, buck: 2, rabbits: 2.5, raccoon: 2 };
+/** Species and the scale each is drawn at when there is room. */
+const CAST: [Species, number][] = [['fox', 1.15], ['doe', 1.1], ['doe', 0.85], ['buck', 1.12], ['rabbit', 1.25], ['rabbit', 0.98], ['rabbit', 0.9], ['raccoon', 1.45]];
+type Kind = 'fox' | 'doe' | 'buck' | 'rabbit' | 'rabbits' | 'raccoon' | 'herd';
+const WEIGHTS: Record<Kind, number> = { fox: 3, doe: 2, buck: 2, rabbit: 2.5, rabbits: 1.5, raccoon: 2.5, herd: 0 };
+/** Deer bounding over the meadow in the sunrise. */
+const MEADOW: Record<Kind, number> = { fox: 0, doe: 1, buck: 1, rabbit: 0, rabbits: 0, raccoon: 0, herd: 8 };
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -96,28 +102,16 @@ export function* buildLife(): Generator<void, Life> {
   for (const [species, scale] of CAST) {
     const animal = new Animal(species, scale);
     object.add(animal.mesh);
+    const s = animal.shape.size;
+    const want = { height: s.height, length: s.length, width: s.width, natural: scale };
     actors.push({
       animal,
-      full: scale,
-      body: { height: 0, length: 0, radius: 0 },
-      route: newRoute(), active: false, at: 0, halt: -1, pause: 0, pace: 'walk' as Pace, then: 'walk' as Pace, unseen: 0,
+      want,
+      body: bodyAt(want, scale, { height: 0, length: 0, radius: 0 }),
+      route: newRoute(), active: false, at: 0, halt: -1, pause: 0, pace: 'walk' as Pace, then: 'walk' as Pace, duck: false, seen: false, unseen: 0,
     });
     yield;
   }
-  /** Phones have only slim strips of hill between their faces, so the animals are smaller there. */
-  const fit = (narrow: boolean) => {
-    for (const a of actors) {
-      if (a.active) continue;
-      // A phone's rabbits are all kit-sized, which is what fits under its faces.
-      const scale = !narrow ? a.full : a.animal.species === 'rabbit' ? 0.7 : a.full * 0.76;
-      a.animal.resize(scale);
-      const s = a.animal.shape.size;
-      a.body.height = s.height * scale;
-      a.body.length = s.length * scale;
-      a.body.radius = Math.max(0.24, s.width * scale * 0.55);
-    }
-  };
-  fit(false);
   const blobs = shadows(MOST);
   object.add(blobs);
   const flies = new Fireflies();
@@ -127,13 +121,17 @@ export function* buildLife(): Generator<void, Life> {
   let finder: Finder;
   const view: View = { camera: null as unknown as PerspectiveCamera, faces: [], width: 0, height: 0 };
   let viewName = '';
-  let next = 1.2;
+  let next = 0.5;
   let settle = 0;
-  let pending: Kind | null = null;
-  let tries = 0;
+  /** Seconds with no animal in the picture. */
+  let bare = 0;
   let last: Kind | null = null;
   let wasStill = false;
   const found = newRoute();
+  const kept = new Map<string, { kind: Kind; route: Route }[]>();
+  /** Searches for this view since the last one that worked. */
+  let tries = 0;
+  let seeking: Kind | null = null;
   const lastEye = new Vector3(1e9, 0, 0);
   let moving = 0;
 
@@ -145,31 +143,69 @@ export function* buildLife(): Generator<void, Life> {
   const size = new Vector3();
   const spot = new Vector3();
 
-  const members = (kind: Kind): Actor[] => actors.filter((a) => (kind === 'rabbits' ? a.animal.species === 'rabbit' : a.animal.species === kind));
+  const free = (species: Species) => actors.filter((a) => !a.active && a.animal.species === species);
 
-  const out = () => actors.reduce((n, a) => n + (a.active ? 1 : 0), 0);
+  /** Who would come, or an empty list if they are not all to be had. */
+  const members = (kind: Kind): Actor[] => {
+    if (kind === 'rabbits') return free('rabbit').length === 3 ? free('rabbit') : [];
+    if (kind === 'herd') {
+      const herd = [...free('buck'), ...free('doe')];
+      return herd.length === 3 ? herd : [];
+    }
+    return free(kind).slice(0, 1);
+  };
+
+  const room = () => MOST - actors.reduce((n, a) => n + (a.active ? 1 : 0), 0);
+
+  const weight = (kind: Kind): number => {
+    const camp = viewName.startsWith('camp:');
+    // The camp has its own fox, asleep by the fire: the live one stays out.
+    if (camp && kind === 'fox') return 0;
+    // A phone has no room for a family filing past.
+    if (kind === 'rabbits' && portrait(view)) return 0;
+    return (viewName === 'lookout:valley' ? MEADOW : WEIGHTS)[kind];
+  };
 
   const pick = (): Kind | null => {
-    const free = MOST - out();
     let total = 0;
-    // The camp has its own fox, asleep by the fire: the live one stays out.
-    const fits = (k: Kind) => k !== last && !(k === 'fox' && viewName.startsWith('camp:')) && members(k).every((a) => !a.active) && (k === 'rabbits' ? 3 : 1) <= free
-      // One deer at a time is plenty.
-      && !((k === 'doe' || k === 'buck') && actors.some((a) => a.active && (a.animal.species === 'doe' || a.animal.species === 'buck')));
-    for (const k in WEIGHTS) if (fits(k as Kind)) total += WEIGHTS[k as Kind];
+    const share = (k: Kind) => weight(k) * (k === last ? 0.2 : 1);
+    for (const k in WEIGHTS) total += share(k as Kind);
     let r = Math.random() * total;
     for (const k in WEIGHTS) {
-      if (!fits(k as Kind)) continue;
-      r -= WEIGHTS[k as Kind];
-      if (r <= 0) return k as Kind;
+      r -= share(k as Kind);
+      if (r <= 0 && share(k as Kind) > 0) return k as Kind;
     }
     return null;
   };
+
+  /** Whose size a route for this kind is searched with. */
+  const leader = (kind: Kind): Actor => actors.find((a) => a.animal.species === (kind === 'rabbits' ? 'rabbit' : kind === 'herd' ? 'buck' : kind))!;
 
   const copy = (from: Route, to: Route) => {
     to.points.set(from.points);
     to.count = from.count;
     to.anchor = from.anchor;
+    to.scale = from.scale;
+    to.soft = from.soft;
+    to.first = from.first;
+    to.last = from.last;
+  };
+
+  /** Turns a route round, from point `end` back to its start. */
+  const reverse = (r: Route, end = r.count - 1) => {
+    const p = r.points;
+    for (let i = 0, j = end; i < j; i++, j--) {
+      const x = p[i * 2], z = p[i * 2 + 1];
+      p[i * 2] = p[j * 2];
+      p[i * 2 + 1] = p[j * 2 + 1];
+      p[j * 2] = x;
+      p[j * 2 + 1] = z;
+    }
+    r.count = end + 1;
+    r.anchor = Math.max(0, end - r.anchor);
+    const first = Math.max(0, end - r.last);
+    r.last = Math.max(0, end - r.first);
+    r.first = first;
   };
 
   const retire = (a: Actor) => {
@@ -177,42 +213,62 @@ export function* buildLife(): Generator<void, Life> {
     a.animal.mesh.visible = false;
   };
 
-  /** Sets a kind off along the route just found. */
-  const launch = (kind: Kind) => {
+  /** Sets a kind off along a route. */
+  const launch = (kind: Kind, way: Route): boolean => {
+    const who = members(kind);
+    if (!who.length || who.length > room()) return false;
     const gliding = moving > 0.5;
-    const pace: Pace = Math.random() < (gliding ? 0.85 : 0.5) ? 'run' : 'walk';
-    const stops = !gliding && Math.random() < 0.7;
-    const halt = found.anchor * STEP;
-    members(kind).forEach((a, i) => {
-      copy(found, a.route);
+    const flip = Math.random() < 0.5;
+    const meadow = kind === 'herd';
+    const pace: Pace = meadow || Math.random() < (gliding ? 0.9 : 0.55) ? 'run' : 'walk';
+    const stops = !gliding && !meadow && Math.random() < 0.6;
+    who.forEach((a, i) => {
+      const r = a.route;
+      copy(way, r);
+      if (flip) reverse(r);
+      // A herd is of mixed sizes.
+      const scale = meadow ? way.scale * (a.want.natural / who[0].want.natural) : way.scale;
+      a.animal.resize(scale);
+      bodyAt(a.want, scale, a.body);
       a.active = true;
-      a.pace = kind === 'raccoon' && Math.random() < 0.7 ? 'walk' : pace;
+      a.seen = false;
+      a.pace = kind === 'raccoon' && Math.random() < 0.6 ? 'walk' : pace;
       a.then = Math.random() < 0.6 ? 'run' : a.pace;
-      // The family files past one after another and stops in a short line.
-      a.at = -i * 1.2;
-      a.halt = stops ? halt - i * 1.15 : -1;
-      a.pause = rand(1.8, 4);
+      // Set off just short of the picture, so nobody waits for it to arrive.
+      const start = Math.max(0, r.first * STEP - (r.soft ? 0 : 1));
+      // A family or a herd files past one after another.
+      const gap = meadow ? 2.6 * scale : 1.2;
+      a.at = start - i * gap;
+      a.halt = stops && r.anchor * STEP > start + 0.5 ? r.anchor * STEP - i * 1.15 : -1;
+      a.pause = rand(1.2, 3);
+      // A raccoon peeks out and ducks back.
+      a.duck = kind === 'raccoon' && a.halt >= 0 && Math.random() < 0.5;
       a.unseen = 0;
-      const p = a.route.points;
-      a.animal.reset(p[0], p[1], Math.atan2(p[2] - p[0], p[3] - p[1]), a.pace, i === 0);
-      a.animal.mesh.visible = i === 0;
+      const p = r.points;
+      const j = Math.max(0, Math.min(r.count - 2, Math.floor(a.at / STEP)));
+      a.animal.reset(p[j * 2], p[j * 2 + 1], Math.atan2(p[j * 2 + 2] - p[j * 2], p[j * 2 + 3] - p[j * 2 + 1]), a.pace, a.at >= 0);
+      if (r.soft) a.animal.fade = 0;
+      a.animal.mesh.visible = false;
     });
     last = kind;
+    return true;
   };
 
   /** Stands a few animals in good spots, for reduced motion. */
   const stand = () => {
     for (const a of actors) retire(a);
     let placed = 0;
-    const kinds: Kind[] = viewName.startsWith('camp:') ? ['doe', 'raccoon', 'rabbits', 'buck'] : ['fox', 'doe', 'raccoon', 'rabbits', 'buck'];
-    for (let tried = 0; tried < 700 && placed < 3; tried++) {
-      const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      const a = members(kind).find((x) => !x.active);
-      if (!a || !finder.find(view, a.body, found, false)) continue;
+    for (let tried = 0; tried < 900 && placed < 3; tried++) {
+      const kind = pick();
+      if (!kind || kind === 'rabbits' || kind === 'herd') continue;
+      const a = members(kind)[0];
+      if (!a || !finder.find(view, a.want, found, tried > 450, false)) continue;
       const x = found.points[0], z = found.points[1];
-      if (actors.some((o) => o.active && Math.hypot(o.animal.x - x, o.animal.z - z) < 4)) continue;
+      if (actors.some((o) => o.active && Math.hypot(o.animal.x - x, o.animal.z - z) < 3)) continue;
       const e = view.camera.matrixWorld.elements;
       a.active = true;
+      a.animal.resize(found.scale);
+      bodyAt(a.want, found.scale, a.body);
       a.animal.reset(x, z, Math.atan2(e[0], e[2]) + rand(-0.5, 0.5) + (Math.random() < 0.5 ? Math.PI : 0), 'walk', false);
       a.animal.mesh.visible = true;
       a.animal.pose(land!, 0, 0);
@@ -223,7 +279,6 @@ export function* buildLife(): Generator<void, Life> {
   const step = (a: Actor, dt: number) => {
     const animal = a.animal;
     const r = a.route;
-    const length = (r.count - 1) * STEP;
     let want: Pace | null = a.pace;
     if (a.halt >= 0 && a.at >= a.halt - animal.speed * 0.12) {
       want = null;
@@ -232,22 +287,29 @@ export function* buildLife(): Generator<void, Life> {
         if (a.pause <= 0) {
           a.halt = -1;
           a.pace = a.then;
+          if (a.duck) {
+            const i = Math.max(1, Math.min(r.count - 1, Math.round(a.at / STEP)));
+            reverse(r, i);
+            a.at = 0;
+            a.pace = 'run';
+          }
         }
       }
     }
+    const length = (r.count - 1) * STEP;
     if (a.at < 0) {
       // Waiting its turn, still out of sight.
-      a.at += dt * 2.4;
+      a.at += dt * 3;
       if (a.at < 0) return;
-      animal.mesh.visible = true;
       animal.speed = 1;
     }
+    animal.mesh.visible = true;
     a.at += animal.advance(want, dt);
     if (a.at >= length) {
       retire(a);
       return;
     }
-    const i = Math.min(r.count - 2, Math.floor(a.at / STEP));
+    const i = Math.max(0, Math.min(r.count - 2, Math.floor(a.at / STEP)));
     const f = a.at / STEP - i;
     const p = r.points;
     animal.x = p[i * 2] + (p[i * 2 + 2] - p[i * 2]) * f;
@@ -263,14 +325,16 @@ export function* buildLife(): Generator<void, Life> {
     // The camera may have moved since the route was chosen.
     const seen = screenBox(view, animal.x, animal.y, animal.z, a.body, box) && box.x + box.width > 0 && box.x < view.width && box.y + box.height > 0 && box.y < view.height;
     const covered = seen && hitsFace(view.faces, box, 0);
-    animal.fade = Math.max(0, Math.min(1, animal.fade + (covered ? -dt * 6 : dt * 3)));
+    const leaving = r.soft && length - a.at < 0.9;
+    animal.fade = Math.max(0, Math.min(1, animal.fade + (covered || leaving ? -dt * 6 : dt * 3)));
     if (covered && a.halt >= 0) {
       a.halt = -1;
       a.pace = 'run';
     }
+    a.seen ||= seen;
     a.unseen = seen ? 0 : a.unseen + dt;
     // Long gone from view: free the place for another.
-    if (a.unseen > 2.5) retire(a);
+    if (a.unseen > (a.seen ? 1.5 : 5)) retire(a);
   };
 
   const shade = () => {
@@ -291,6 +355,45 @@ export function* buildLife(): Generator<void, Life> {
   };
   const rotation = new Quaternion();
 
+  /** Looks for ways across this view for a few milliseconds. */
+  const search = (ways: { kind: Kind; route: Route }[], ms: number) => {
+    const until = performance.now() + ms;
+    do {
+      seeking ??= pick();
+      if (!seeking) return;
+      // After a long hunt, take a way that ends in the open.
+      if (finder.find(view, leader(seeking).want, found, tries > (moving > 0.5 ? 25 : 70))) {
+        const route = newRoute();
+        copy(found, route);
+        ways.push({ kind: seeking, route });
+        seeking = null;
+        tries = 0;
+        return;
+      }
+      // Too hard for this one here: try another kind.
+      if (++tries % 40 === 0) seeking = null;
+    } while (performance.now() < until);
+  };
+
+  /** Sends out one of the ways kept for this view. */
+  const send = (ways: { kind: Kind; route: Route }[]): boolean => {
+    let start = Math.floor(Math.random() * ways.length);
+    // Somebody different from last time, if there is a choice.
+    const other = ways.findIndex((_, i) => ways[(start + i) % ways.length].kind !== last && members(ways[(start + i) % ways.length].kind).length > 0);
+    if (other >= 0) start = (start + other) % ways.length;
+    for (let i = 0; i < ways.length; i++) {
+      const k = (start + i) % ways.length;
+      const way = ways[k];
+      // The faces may have changed since it was found.
+      if (!finder.still(view, leader(way.kind).want, way.route)) {
+        ways.splice(k, 1);
+        return false;
+      }
+      if (launch(way.kind, way.route)) return true;
+    }
+    return false;
+  };
+
   const update = (frame: LifeFrame): boolean => {
     const { dt, camera, reducedMotion: still } = frame;
     if (!land) {
@@ -304,11 +407,11 @@ export function* buildLife(): Generator<void, Life> {
     }
     view.camera = camera;
     view.faces = frame.faces;
+    view.far = frame.view === 'lookout:valley';
     view.width = document.documentElement.clientWidth;
     view.height = window.innerHeight;
-    fit(view.width < view.height);
 
-    moving = lastEye.distanceToSquared(camera.position) > 1e-4 ? Math.min(1, moving + dt * 4) : Math.max(0, moving - dt * 2);
+    moving = lastEye.distanceToSquared(camera.position) > 1e-4 ? Math.min(1, moving + dt * 4) : Math.max(0, moving - dt * 3);
     // With reduced motion the camera follows the scroll exactly: wait until it rests.
     const shifted = lastEye.distanceToSquared(camera.position) > 0.05;
     lastEye.copy(camera.position);
@@ -316,10 +419,12 @@ export function* buildLife(): Generator<void, Life> {
       viewName = frame.view;
       if (viewName.startsWith('camp:')) {
         for (const a of actors) if (a.active && a.animal.species === 'fox') retire(a);
-        if (pending === 'fox') pending = null;
       }
-      // Something should turn up soon after arriving.
-      next = Math.min(next, rand(0.3, 1.2));
+      // Whoever was left behind makes room, and someone turns up soon.
+      for (const a of actors) if (a.active && a.unseen > 0.2) retire(a);
+      next = Math.min(next, 0.4);
+      seeking = null;
+      tries = 0;
       settle = 0.45;
     }
     const lift = 1 - frame.dawn * 0.75;
@@ -354,34 +459,28 @@ export function* buildLife(): Generator<void, Life> {
       changed = true;
       if (a.active && a.unseen === 0 && a.animal.mesh.visible) watched++;
     }
-    // An empty hill does not wait out the full gap.
-    next -= dt * (watched === 0 && next > 3 ? 1.8 : 1);
-    if (next <= 0 && !pending && settle <= 0) {
-      pending = pick();
-      tries = 0;
-      if (!pending) next = 2;
+    bare = watched ? 0 : bare + dt;
+    next -= dt;
+
+    const key = `${viewName}|${view.width}x${view.height}`;
+    let ways = kept.get(key);
+    if (!ways) kept.set(key, (ways = []));
+    const gliding = moving > 0.5;
+    if (!gliding) {
+      // Ways are only good from where the camera will rest.
+      if (moving === 0 && settle <= 0 && ways.length < KEPT) search(ways, ways.length ? 0.6 : tries > 900 ? 0.3 : 4);
+    } else if (!ways.length && !watched && room() > 0) {
+      // Nothing known here yet: find something for the camera as it flies.
+      const fresh: { kind: Kind; route: Route }[] = [];
+      search(fresh, 2);
+      if (fresh.length && launch(fresh[0].kind, fresh[0].route)) changed = true;
     }
-    if (pending) {
-      const lead = members(pending)[0];
-      const until = performance.now() + 0.7;
-      do {
-        tries++;
-        if (finder.find(view, lead.body, found)) {
-          launch(pending);
-          pending = null;
-          // Long bare stretches between stops get company sooner.
-          next = view.faces.length ? rand(5, 12) : rand(3, 7);
-          changed = true;
-          break;
-        }
-      } while (performance.now() < until);
-      // Too hard for this one here: try another kind.
-      if (pending && tries > 90) {
-        last = pending;
-        pending = pick();
-        tries = 0;
-        next = 0;
-      }
+    // A bare view does not wait out the full gap, nor does a glide.
+    const due = next <= 0 || (bare > (gliding ? 0.2 : 3.5) && !actors.some((a) => a.active && !a.seen));
+    if (due && ways.length && (gliding || moving === 0) && send(ways)) {
+      next = view.faces.length ? rand(5, 9) : rand(3, 6);
+      bare = 0;
+      changed = true;
     }
     shade();
     return changed;
@@ -389,7 +488,14 @@ export function* buildLife(): Generator<void, Life> {
 
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      __life: { actors, flies, view, update, finder: () => finder, land: () => land, spawn: (kind: Kind) => { pending = kind; tries = -100000; }, object, screenBox, hitsFace },
+      __life: {
+        actors, flies, view, update, kept, finder: () => finder, land: () => land, object, screenBox, hitsFace,
+        spawn: (kind: Kind) => {
+          for (const a of actors) retire(a);
+          for (let i = 0; i < 4000; i++) if (finder.find(view, leader(kind).want, found, i > 2000) && launch(kind, found)) return true;
+          return false;
+        },
+      },
     });
   }
 

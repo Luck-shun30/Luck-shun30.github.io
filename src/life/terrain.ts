@@ -4,24 +4,24 @@
  * been built, including props added later.
  */
 import { Matrix4, Mesh, Object3D, Vector3 } from 'three';
-import { terraceDistance } from '../hill.ts';
-import { terraces } from '../path.ts';
 
 export const CELL = 0.3;
-const HALF = 84;
+// Wide enough for the meadow beyond the lookout.
+const HALF = 126;
 export const N = Math.ceil((HALF * 2) / CELL);
 const NONE = -1e4;
 /** Geometry this far above the surface is in an animal's way (less is hopped or brushed)... */
-const STEP_OVER = 0.45;
+const STEP_OVER = 0.41;
 /** ...unless it is higher than this. */
 const HEAD_ROOM = 1.9;
 
 export class Terrain {
   /** Walkable surface at each cell centre. */
   readonly height = new Float32Array(N * N).fill(NONE);
-  /** Highest thing in each cell: what can hide an animal. */
+  /** Highest thing standing in each cell: what can hide an animal. */
   readonly top = new Float32Array(N * N).fill(NONE);
-  /** Lowest of the same, so that nothing hides what passes beneath it. */
+  /** Roofs and the like, kept apart so that what is beneath them stays in sight. */
+  private over = new Float32Array(N * N).fill(NONE);
   private under = new Float32Array(N * N).fill(-NONE);
   private solid = new Uint8Array(N * N);
   private jobs: { mesh: Mesh; pass: number; from: number; to?: number }[] = [];
@@ -44,6 +44,8 @@ export class Terrain {
     for (const mesh of ground) this.jobs.push({ mesh, pass: 0, from: 0 });
     for (const mesh of statics) if (mesh.userData.walk) this.jobs.push({ mesh, pass: 1, from: 0, to: mesh.userData.walk as number });
     // The open ground is already in the height grid: it must not count as an obstacle too.
+    // Decks and floors first, so that they are stood on rather than walked into.
+    for (const mesh of all) if (!ground.has(mesh)) this.jobs.push({ mesh, pass: 3, from: 0 });
     for (const mesh of all) if (!ground.has(mesh)) this.jobs.push({ mesh, pass: 2, from: 0 });
   }
 
@@ -100,6 +102,14 @@ export class Terrain {
       upward = ny > 0.7 * Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx);
       if (!upward) return;
     }
+    if (pass === 3) {
+      const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+      const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+      const ny = uz * vx - ux * vz;
+      const twice = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx);
+      // Broad and level: a plank, not a pebble.
+      if (ny < 0.95 * twice || twice < 0.2) return;
+    }
     for (let j = j0; j <= j1; j++) {
       const z = (j + 0.5) * CELL - HALF;
       for (let i = i0; i <= i1; i++) {
@@ -113,6 +123,8 @@ export class Terrain {
         }
         if (pass === 0) {
           if (y > this.height[k]) this.height[k] = y;
+        } else if (pass === 3) {
+          if (y !== NONE && y > this.height[k] && y < this.height[k] + 0.8) this.height[k] = y;
         } else if (pass === 1) {
           // Terrace tops and steps lie just above the ground; post caps do not count.
           if (y !== NONE && y > this.height[k] && y < this.height[k] + 0.75) this.height[k] = y;
@@ -125,12 +137,14 @@ export class Terrain {
           }
           // What lies at or below the surface hides nothing the surface does not.
           if (y < this.height[k] + 0.2) continue;
+          if (low - this.height[k] >= HEAD_ROOM) {
+            if (y > this.over[k]) this.over[k] = y;
+            if (low < this.under[k]) this.under[k] = low;
+            continue;
+          }
           if (y > this.top[k]) this.top[k] = y;
-          if (low < this.under[k]) this.under[k] = low;
-          const over = y - this.height[k];
-          if (over > STEP_OVER && over < HEAD_ROOM) this.solid[k] = 1;
-          // A tall triangle can pass through the whole of the body's height.
-          else if (over >= HEAD_ROOM && Math.min(a.y, b.y, c.y) - this.height[k] < HEAD_ROOM) this.solid[k] = 1;
+          // In the body's way: low enough to bump into, or tall enough to pass right through.
+          if (y - this.height[k] > STEP_OVER) this.solid[k] = 1;
         }
       }
     }
@@ -157,7 +171,7 @@ export class Terrain {
 
   topAt(x: number, z: number): number {
     const k = this.cell(x, z);
-    return k < 0 ? NONE : Math.max(this.top[k], this.height[k]);
+    return k < 0 ? NONE : Math.max(this.top[k], this.over[k], this.height[k]);
   }
 
   /** Can a body of this radius stand here? */
@@ -176,8 +190,6 @@ export class Terrain {
         if (this.solid[k] || Math.abs(this.height[k] - here) > 0.25 + 0.95 * CELL * Math.hypot(di, dj)) return false;
       }
     }
-    // Terraces belong to the stops: only their edges are open.
-    for (let t = 0; t < terraces.length; t++) if (terraceDistance(terraces[t], x, z) < -2.3) return false;
     return true;
   }
 
@@ -190,7 +202,9 @@ export class Terrain {
       const t = s / n;
       const px = eye.x + dx * t, py = eye.y + dy * t - 0.05, pz = eye.z + dz * t;
       const k = this.cell(px, pz);
-      if (k >= 0 && (this.height[k] > py || (this.top[k] > py && this.under[k] < py))) return true;
+      // Tufts and flowers hide nothing.
+      if (k < 0) continue;
+      if (this.height[k] > py || (this.top[k] > py && this.top[k] - this.height[k] > 0.35) || (this.over[k] > py && this.under[k] < py)) return true;
     }
     return false;
   }
