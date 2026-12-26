@@ -1,13 +1,13 @@
 /**
  * A rock ledge over the valley, with the sunrise behind it: a trail signpost with
- * two swinging arms, the trophy plinth, and eight standing stones in two rows.
+ * two swinging arms, the trophy plinth, and eight split boulders in two loose groups.
  * Everything is laid out facing +Z, the camera's side.
  */
 import { BufferGeometry, Group, Object3D, Shape, Vector3 } from 'three';
 import * as kit from '../kit.ts';
 import { FIVES_X, FOURS_X, PLINTH_X, POST_X, STONES_X } from '../views/lookout.ts';
 import type { Frame, Stop } from '../types.ts';
-import { arch, Faces, frame, slab } from './lookout-parts.ts';
+import { Faces, frame, slab } from './lookout-parts.ts';
 
 const P = kit.P;
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -16,7 +16,7 @@ const ARM_W = 4.1;
 const ARM_H = 1.56;
 /** How far an arm is turned away before it swings to face you. */
 const REST = 0.2;
-const STONE = '#B9C4CA';
+const STONE = '#C6CCC6';
 
 /** Faces of the stones, left to right: fives, then fours. */
 const FIVES = ['ap-statistics', 'ap-macroeconomics', 'ap-microeconomics', 'ap-english-language'];
@@ -26,34 +26,80 @@ const FOURS = ['ap-calculus-bc', 'ap-physics-1', 'ap-computer-science-a', 'ap-bi
 
 interface Set_ { object: Group; anchors: Map<string, Object3D>; title: Object3D; glints: Vector3[] }
 
-/** One standing stone, base centred at x, y, z. */
-function stone(out: BufferGeometry[], faces: Faces, parent: Object3D, x: number, y: number, z: number, rng: kit.Rng): Object3D {
-  const w = 1.8;
-  const h = 1.86;
-  const tilt = (rng() - 0.5) * 0.02;
-  const body = rng() < 0.5 ? '#7E8F98' : '#8B989B';
-  out.push(kit.place(slab(arch(w, h + rng() * 0.08, 0.28 + rng() * 0.08), 0.52, body, rng, 0.09), { x, y: y + h / 2, z, rz: tilt }));
-  // Footing stones, uneven, and moss creeping over one shoulder.
-  for (const s of [-1, 1]) {
-    out.push(kit.place(kit.rock(0.16 + rng() * 0.12, rng, rng() < 0.5 ? P.rock : '#77858A'), { x: x + s * (0.6 + rng() * 0.26), y: y + 0.04, z: z + 0.24 + rng() * 0.08, ry: rng() * 6 }));
-  }
-  const side = rng() < 0.5 ? -1 : 1;
-  for (let i = 0; i < 4; i++) {
-    out.push(kit.place(kit.ball(0.07 + rng() * 0.07, rng() < 0.5 ? P.moss : '#6C9457', rng, 1, 0.6), {
-      x: x + side * (0.86 - i * 0.13 + rng() * 0.05), y: y + h - 0.3 + i * 0.09, z: z + 0.1 + rng() * 0.16,
-    }));
-  }
-  if (rng() < 0.7) out.push(...kit.placeAll(kit.tuft(rng), { x: x + (rng() - 0.5) * 1.4, y, z: z + 0.42 }));
-  return faces.add(parent, x, y + h / 2 - 0.02, z + 0.268, 1.62, 1.6, arch(1.62, 1.6, 0.22));
+type Outline = [number, number][];
+
+/** Eight different rocks, each wide and low: x from the middle, y up from the ground. */
+const BOULDERS: Outline[] = [
+  // A lopsided hump, high on the left.
+  [[-1.0, 0], [-1.04, 0.62], [-0.84, 1.2], [-0.38, 1.6], [0.12, 1.47], [0.62, 1.16], [1.02, 0.66], [0.94, 0]],
+  // Table-topped, with one chipped corner.
+  [[-0.9, 0], [-1.04, 0.5], [-0.94, 1.3], [-0.72, 1.46], [0.5, 1.5], [0.66, 1.3], [0.98, 1.24], [1.04, 0.3], [0.88, 0]],
+  // A wedge rising to a point on the right.
+  [[-1.02, 0], [-1.06, 0.6], [-0.86, 1.04], [-0.1, 1.34], [0.66, 1.68], [0.9, 1.4], [1.02, 0.5], [0.9, 0]],
+  // Two shoulders and a saddle.
+  [[-0.94, 0], [-1.06, 0.7], [-0.82, 1.42], [-0.44, 1.56], [-0.04, 1.3], [0.34, 1.4], [0.76, 1.56], [1.0, 1.02], [1.02, 0]],
+  // A tipped slab, high on the right.
+  [[-0.96, 0], [-1.08, 0.46], [-0.96, 1.18], [-0.5, 1.34], [0.8, 1.6], [1.02, 1.3], [0.9, 0.4], [0.98, 0]],
+  // Broad and round, with a bite out of one side.
+  [[-0.86, 0], [-1.08, 0.44], [-0.82, 0.66], [-0.98, 0.98], [-0.6, 1.4], [0.1, 1.54], [0.74, 1.38], [1.06, 0.84], [0.92, 0]],
+  // Stepped.
+  [[-1.0, 0], [-1.04, 1.1], [-0.8, 1.3], [-0.18, 1.32], [-0.02, 1.6], [0.7, 1.52], [0.92, 1.16], [1.06, 0.4], [0.92, 0]],
+  // A leaning peak, left of centre.
+  [[-0.98, 0], [-1.06, 0.4], [-0.72, 1.22], [-0.3, 1.68], [0.06, 1.5], [0.9, 1.14], [1.04, 0.5], [0.96, 0]],
+];
+
+/** The flat split face the words are on: a ragged six-sided break, centred on 0, 0. */
+function split(rng: kit.Rng): Shape {
+  const j = () => (rng() - 0.5) * 0.09;
+  const points: Outline = [[-0.8, -0.5], [-0.76, 0.42], [-0.34, 0.57], [0.52, 0.55], [0.82, 0.28], [0.76, -0.54], [0.04, -0.6]];
+  const shape = new Shape();
+  points.forEach(([x, y], i) => {
+    const px = x + j();
+    const py = y + j();
+    if (i) shape.lineTo(px, py);
+    else shape.moveTo(px, py);
+  });
+  shape.closePath();
+  return shape;
 }
 
-/** A shelf of piled boulders that lifts the back row clear of the front one. */
-function ledge(x: number, width: number, height: number, z: number, rng: kit.Rng): BufferGeometry[] {
-  const out = [kit.place(kit.box(width, 0.24, 0.95, '#748389', rng, 0.11), { x, y: height - 0.11, z })];
-  for (let y = 0.25; y < height - 0.25; y += 0.48) {
-    for (let bx = x - width / 2 + 0.35 + rng() * 0.3; bx < x + width / 2 - 0.2; bx += 0.55 + rng() * 0.25) {
-      out.push(kit.place(kit.rock(0.34 + rng() * 0.1, rng, rng() < 0.5 ? '#53636A' : P.rock), { x: bx, y, z: z - 0.1, ry: rng() * 6 }));
+/** One boulder, base centred at x, y, z. */
+function stone(out: BufferGeometry[], faces: Faces, parent: Object3D, kind: number, x: number, y: number, z: number, rng: kit.Rng): Object3D {
+  const outline = BOULDERS[kind];
+  const shape = new Shape();
+  outline.forEach(([px, py], i) => (i ? shape.lineTo(px, py) : shape.moveTo(px, py)));
+  shape.closePath();
+  const body = kind % 2 ? '#6F8088' : '#7F8A86';
+  out.push(kit.place(slab(shape, 0.62, body, rng, 0.17), { x, y, z }));
+  // Bulk behind the break, so it reads as a rock and not a plank.
+  for (const [px, py] of outline.filter((_, i) => i > 0 && i % 2 === 0)) {
+    out.push(kit.place(kit.rock(0.42 + rng() * 0.14, rng, rng() < 0.5 ? body : '#68767C'), { x: x + px * 0.66, y: y + py * 0.62, z: z - 0.52, ry: rng() * 6 }));
+  }
+  for (const s of [-1, 1]) {
+    out.push(kit.place(kit.rock(0.17 + rng() * 0.15, rng, rng() < 0.5 ? P.rock : '#77858A'), { x: x + s * (0.82 + rng() * 0.2), y: y + 0.08, z: z + 0.3 + rng() * 0.1, ry: rng() * 6 }));
+  }
+  // Moss along the highest edge.
+  const top = outline.reduce((a, b) => (b[1] > a[1] ? b : a));
+  for (let i = 0; i < 3; i++) {
+    out.push(kit.place(kit.ball(0.08 + rng() * 0.07, rng() < 0.5 ? P.moss : '#6C9457', rng, 1, 0.5), { x: x + top[0] + (i - 1) * 0.17, y: y + top[1] - 0.03 - Math.abs(i - 1) * 0.04, z: z + 0.08 }));
+  }
+  if (rng() < 0.7) out.push(...kit.placeAll(kit.tuft(rng), { x: x + (rng() - 0.5) * 1.4, y, z: z + 0.46 }));
+  return faces.add(parent, x, y + 0.66, z + 0.325, 1.62, 1.18, split(rng));
+}
+
+/** A rough heap that lifts the back group clear of the front one. */
+function heap(x: number, width: number, height: number, z: number, rng: kit.Rng): BufferGeometry[] {
+  const out: BufferGeometry[] = [];
+  for (let y = 0.2; y < height; y += 0.42) {
+    const reach = width / 2 - (y / height) * 0.35;
+    for (let bx = x - reach + rng() * 0.3; bx < x + reach; bx += 0.5 + rng() * 0.3) {
+      out.push(kit.place(kit.rock(0.34 + rng() * 0.16, rng, rng() < 0.5 ? '#53636A' : P.rock), { x: bx, y: y + (rng() - 0.5) * 0.16, z: z - 0.2 + rng() * 0.3, ry: rng() * 6 }));
     }
+  }
+  // Grass and a shrub or two in the cracks, so it is a bank and not a rubble tip.
+  for (let i = 0; i < 12; i++) {
+    const at = { x: x + (rng() - 0.5) * width, y: rng() * height * 0.8, z: z + 0.34 };
+    out.push(...(i % 3 ? kit.placeAll(kit.tuft(rng), at) : kit.placeAll(kit.bush(0.3 + rng() * 0.16, rng, i % 2 ? '#3E7452' : '#527F50'), at)));
   }
   return out;
 }
@@ -74,22 +120,24 @@ function stones(portrait: boolean): Set_ {
   const anchors = new Map<string, Object3D>();
   const glints: Vector3[] = [];
   const put = (id: string, x: number, y: number, z: number) => {
-    anchors.set(id, stone(wood, faces, object, x, y, z, rng));
-    glints.push(V(x + 0.62, y + 1.6, z + 0.35));
+    const kind = [...FIVES, ...FOURS].indexOf(id);
+    anchors.set(id, stone(wood, faces, object, kind, x, y, z, rng));
+    glints.push(V(x + 0.55, y + 1.4, z + 0.4));
   };
   let title: Object3D;
   if (!portrait) {
-    FIVES.forEach((id, i) => put(id, STONES_X + (i - 1.5) * 1.9, 0.12, 1.0));
-    wood.push(...ledge(STONES_X, 7.7, 2.02, -0.8, rng));
-    FOURS.forEach((id, i) => put(id, STONES_X + (i - 1.5) * 1.9, 2.02, -0.8));
-    title = titleBoard(wood, titles, object, STONES_X, 4.55, -0.85, rng);
+    // Set down unevenly, as they fell: the fives in front, the fours up on the heap.
+    [[-2.98, 0.04, 1.15], [-0.98, 0.26, 0.82], [1.02, 0.02, 1.28], [3.0, 0.2, 0.9]].forEach(([dx, y, z], i) => put(FIVES[i], STONES_X + dx, y, z));
+    wood.push(...heap(STONES_X + 0.1, 7.9, 1.9, -0.75, rng));
+    [[-2.7, 1.98, -0.7], [-0.72, 2.2, -0.98], [1.26, 1.92, -0.62], [3.16, 2.1, -0.9]].forEach(([dx, y, z], i) => put(FOURS[i], STONES_X + dx, y, z));
+    title = titleBoard(wood, titles, object, STONES_X, 4.75, -0.95, rng);
   } else {
     for (const [ids, x] of [[FIVES, FIVES_X], [FOURS, FOURS_X]] as const) {
-      // Read across the top row first, then the bottom.
-      wood.push(...ledge(x, 3.8, 2.14, -0.2, rng));
-      ids.forEach((id, i) => put(id, x + (i % 2 ? 0.93 : -0.93), i < 2 ? 2.14 : 0.12, i < 2 ? -0.2 : 1.1));
+      // Read across the top two first, then the bottom.
+      wood.push(...heap(x, 4.0, 1.95, -0.45, rng));
+      [[-0.98, 2.1, -0.3], [0.96, 2.22, -0.4], [-0.94, 0.16, 1.1], [0.98, 0.04, 1.2]].forEach(([dx, y, z], i) => put(ids[i], x + dx, y, z));
     }
-    title = titleBoard(wood, titles, object, FIVES_X, 4.65, -0.25, rng);
+    title = titleBoard(wood, titles, object, FIVES_X, 4.85, -0.45, rng);
   }
   object.add(kit.mesh(wood), faces.mesh(STONE), titles.mesh('#EEDFBE'));
   return { object, anchors, title, glints };
@@ -187,7 +235,7 @@ function flower(x: number, z: number, hex: string, rng: kit.Rng): BufferGeometry
   return out;
 }
 
-function around(rng: kit.Rng): BufferGeometry[] {
+function* around(rng: kit.Rng): Generator<void, BufferGeometry[]> {
   const out: BufferGeometry[] = [];
   // Rail along the drop, behind everything.
   const posts: Vector3[] = [];
@@ -220,6 +268,7 @@ function around(rng: kit.Rng): BufferGeometry[] {
     kit.place(kit.ball(0.14, P.barn, rng, 1), { x: 10, y: 4.38, z: -2.6 }),
     kit.place(slab(pennant, 0.09, P.barn, rng, 0.025), { x: 10.05, y: 3.9, z: -2.6, ry: 0.25 }),
   );
+  yield;
   // Wildflowers in drifts, and grass.
   const colors = [P.white, P.pink, '#7FB2D9', '#D9694F'];
   const patches: [number, number][] = [[-7.8, 2.6], [-4.6, 2.2], [-2.2, 1.6], [-0.4, 2.9], [-6, -3], [2.6, -3.4], [6.4, -3.1], [3.6, 3.1], [6.4, 3.4], [-2.6, -1.8], [10, 1.6]];
@@ -228,8 +277,10 @@ function around(rng: kit.Rng): BufferGeometry[] {
     out.push(...kit.placeAll(kit.tuft(rng), { x: px + 0.5, z: pz - 0.2 }));
   });
   out.push(...kit.scatter(rng, 19.5, 8.5, 90, [[POST_X, 0, 1], [PLINTH_X, 0.3, 1.8], [STONES_X, 0.5, 3.9]]));
+  yield;
   // The rock the ledge stands on, stepping down into the valley.
   for (let i = 0; i < 150; i++) {
+    if (i % 12 === 11) yield;
     const a = rng() * Math.PI * 2;
     const drop = rng();
     const r = 1.1 + rng() * 0.9;
@@ -243,13 +294,19 @@ function around(rng: kit.Rng): BufferGeometry[] {
 
 /* ---------------------------------------------------------------- stop */
 
-export function build(): Stop {
+export function* build(): Generator<void, Stop> {
   const rng = kit.seeded(204);
-  const statics = [...signpost(rng), ...plinth(rng), ...around(rng)];
+  yield;
+  const statics = [...signpost(rng), ...plinth(rng)];
+  yield;
+  statics.push(...(yield* around(rng)));
+  yield;
   const dynamics = new Group();
+  yield;
   const boards: Stop['boards'] = [];
 
   // Title on top of the signpost; in portrait, a board over the trophy.
+  yield;
   const title = (x: number, y: number, z: number, w: number, post: boolean) => {
     const object = new Group();
     const wood = frame(x, y, z, w, 0.92, kit.seeded(620));
@@ -260,22 +317,33 @@ export function build(): Stop {
     dynamics.add(object);
     return { object, anchor, width: w, height: 0.92 };
   };
+  yield;
   boards.push({
     element: '#lookout-title', ...title(POST_X, 5.72, -0.02, 4.3, true), cssWidth: 420,
     portrait: { ...title(PLINTH_X, 5.15, -0.1, 3.05, false), cssWidth: 315 },
   });
 
+  yield;
   const faces = new Faces();
+  yield;
   const plinthAnchor = faces.add(dynamics, PLINTH_X, 1.38, 0.445, 2.72, 2.02);
+  yield;
   dynamics.add(faces.mesh('#E3C488'));
+  yield;
   boards.push({ element: '#award-fbla', anchor: plinthAnchor, width: 2.72, height: 2.02, cssWidth: 270, portrait: { cssWidth: 285 } });
 
+  yield;
   const cup = kit.mesh(trophy(kit.seeded(630)));
+  yield;
   cup.position.set(PLINTH_X, 2.86, 0);
+  yield;
   cup.scale.setScalar(0.98);
+  yield;
   cup.rotation.y = 0.18;
+  yield;
   dynamics.add(cup);
 
+  yield;
   const arms = (['#arm-gpa', '#arm-act'] as const).map((element, i) => {
     const a = arm(kit.seeded(640 + i));
     a.object.position.set(POST_X, i ? 2.55 : 4.3, -0.22);
@@ -285,27 +353,38 @@ export function build(): Stop {
     return a.object;
   });
 
+  yield;
   const land = stones(false);
+  yield;
   const port = stones(true);
+  yield;
   dynamics.add(land.object, port.object);
+  yield;
   boards.push({
     element: '#ap-title', object: land.object, anchor: land.title, width: 2.1, height: 0.68, cssWidth: 230,
     portrait: { object: port.object, anchor: port.title, cssWidth: 200 },
   });
+  yield;
   for (const id of [...FIVES, ...FOURS]) {
     boards.push({
-      element: `#${id}`, object: land.object, anchor: land.anchors.get(id)!, width: 1.62, height: 1.56, cssWidth: 185,
-      portrait: { object: port.object, anchor: port.anchors.get(id)!, cssWidth: 160 },
+      element: `#${id}`, object: land.object, anchor: land.anchors.get(id)!, width: 1.62, height: 1.18, cssWidth: 185,
+      portrait: { object: port.object, anchor: port.anchors.get(id)!, cssWidth: 176 },
     });
   }
 
   // A stone catches the sun now and then.
+  yield;
   const glint = kit.glow('#FFF4DA', 0.9, 0.9);
+  yield;
   glint.visible = false;
+  yield;
   dynamics.add(glint);
 
+  yield;
   let spin = 0;
+  yield;
   const armHover = [0, 0];
+  yield;
   let dirty = false;
   return {
     id: 'lookout',

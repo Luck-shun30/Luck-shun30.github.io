@@ -321,23 +321,35 @@ function around(rng: kit.Rng): BufferGeometry[] {
 /** Where each shot goes, relative to the goal: the corner changes every time. */
 const SHOTS: [number, number][] = [[-1.6, 1.85], [1.65, 0.6], [1.55, 1.85], [-1.6, 0.6]];
 
-export function build(): Stop {
+export function* build(): Generator<void, Stop> {
   const rng = kit.seeded(205);
+  yield;
   const statics = [...turf(rng), ...goalFrame(rng), ...around(rng)];
+  yield;
   const dynamics = new Group();
+  yield;
   const boards: Stop['boards'] = [];
 
   // Scoreboard.
+  yield;
   const W = 4.5;
+  yield;
   const H = 4.05;
+  yield;
   const Y = 2.95;
+  yield;
   statics.push(...scoreboard(W, H, Y, rng));
+  yield;
   const green = new Faces();
+  yield;
   const sign = green.add(dynamics, BOARD_X, Y, 0.02, W, H);
+  yield;
   dynamics.add(green.mesh('#16362F'));
+  yield;
   boards.push({ element: '#pitch-sign', anchor: sign, width: W, height: H, cssWidth: 362, portrait: { cssWidth: 343 } });
 
   // The off-hours board: beside the goal, or in portrait above it.
+  yield;
   const note = (x: number, y: number, z: number, w: number, h: number, portrait: boolean) => {
     const object = new Group();
     const wood = frame(x, y, z, w, h, kit.seeded(portrait ? 661 : 660));
@@ -351,39 +363,57 @@ export function build(): Stop {
     dynamics.add(object);
     return { object, anchor, width: w, height: h };
   };
+  yield;
   boards.push({
     element: '#pitch-note', ...note(7.0, 2.45, -0.2, 3.0, 1.9, false), cssWidth: 260,
     portrait: { ...note(GOAL_X, 4.35, -1.3, 4.1, 1.55, true), cssWidth: 300 },
   });
 
   // The shot button on its plaque, by the ball.
+  yield;
   const plaque = (x: number, y: number, z: number, w: number) => {
     const p = kit.plaque(w, 0.66, y - 0.33, kit.seeded(662));
     p.object.position.set(x, y, z);
     dynamics.add(p.object);
     return { object: p.object, anchor: p.anchor, width: w, height: 0.66 };
   };
+  yield;
   const landPlaque = plaque(5.0, 0.8, 3.3, 2.2);
+  yield;
   const portPlaque = plaque(GOAL_X + 1.15, 0.65, 4.2, 1.7);
+  yield;
   boards.push({ element: '#ball-button', ...landPlaque, cssWidth: 190, portrait: { ...portPlaque, cssWidth: 160 } });
 
+  yield;
   const lamp = kit.lantern(P.lamp, 0.8, { intensity: 3, distance: 6 });
+  yield;
   lamp.position.set(SPOT.x - 1.25, 0.24, 3.15);
 
+  yield;
   const goalNet = net();
+  yield;
   dynamics.add(goalNet.mesh);
 
+  yield;
   const ball = new Mesh(football(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+  yield;
   ball.castShadow = true;
+  yield;
   ball.position.copy(SPOT);
+  yield;
   ball.rotation.set(0.5, 0.3, 0);
   // What a click in the scene can hit: the ball and its lamp.
+  yield;
   const kickable = new Group().add(ball, lamp);
+  yield;
   dynamics.add(kickable);
+  yield;
   const shade = new Mesh(new CircleGeometry(R * 0.85, 18).rotateX(-Math.PI / 2), kit.lit('#3F6436'));
+  yield;
   dynamics.add(shade);
 
   // Low mist lying behind the goal.
+  yield;
   for (const [x, z, s] of [[-9, -6, 9], [-1, -7, 11], [8, -6.5, 10]]) {
     const m = kit.glow('#FFD9C0', 1, 0.2);
     m.position.set(x, 0.5, z);
@@ -391,19 +421,27 @@ export function build(): Stop {
     dynamics.add(m);
   }
 
+  yield;
   let pending = false;
+  yield;
   let started = -1;
+  yield;
   let shots = 0;
+  yield;
   let hover = 0;
+  yield;
   let dirty = false;
+  yield;
   const target = new Vector3();
 
   /** Reduced motion: no flight, the ball is simply in the net until the next press. */
   let scored = false;
+  yield;
   const rest = () => {
     ball.position.copy(scored ? target : SPOT);
     ball.position.y += hover * 0.12;
   };
+  yield;
   const FLIGHT = 0.7;
   return {
     id: 'pitch',

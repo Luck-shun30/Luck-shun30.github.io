@@ -211,27 +211,3 @@ export function tag(rng: kit.Rng): { group: Group; anchor: Object3D } {
   group.add(kit.mesh(parts), card, anchor);
   return { group, anchor };
 }
-
-/** A painted picture of the tool, no words, for a tag whose text is elsewhere. */
-export function mark(kind: number): Mesh {
-  const disc = (r: number, x: number, y: number, hex: string) => kit.place(kit.cylinder(r, 0.012, hex, undefined, 20, 0.004), { rx: Math.PI / 2, x, y });
-  const bar = (w: number, h: number, x: number, y: number, hex: string, rz = 0) => kit.place(kit.box(w, h, 0.012, hex, undefined, 0.005), { x, y, rz });
-  const ink = '#8A5A32';
-  const list: BufferGeometry[] = [];
-  if (kind === 0) list.push(disc(0.42, -0.1, 0.12, ink), disc(0.3, -0.1, 0.12, '#EFD9A8'), bar(0.55, 0.16, 0.34, -0.32, ink, -Math.PI / 4));
-  else if (kind === 1) list.push(bar(0.3, 0.14, -0.26, -0.12, P.barn, -0.8), bar(0.82, 0.14, 0.14, 0.06, P.barn, 0.8));
-  else if (kind === 2) {
-    list.push(bar(0.7, 0.92, 0, 0, ink), bar(0.56, 0.78, 0, 0, '#FFFDF4'));
-    for (let i = 0; i < 4; i++) list.push(bar(0.36, 0.05, 0, 0.22 - i * 0.15, ink));
-  } else if (kind === 3) list.push(disc(0.48, 0, 0, P.navy), kit.place(kit.cylinder(0.27, 0.012, P.cream, undefined, 3, 0.004), { rx: Math.PI / 2, rz: Math.PI / 2, x: 0.04 }));
-  else {
-    for (let r = 0; r < 3; r++) {
-      const y = 0.28 - r * 0.28;
-      list.push(bar(1.0, 0.035, 0, y, ink));
-      for (let i = 0; i < 4; i++) if (i !== (r % 2) + 1) list.push(disc(0.1, -0.36 + i * 0.24, y, [P.barn, P.sky, P.pineLight][r]));
-    }
-  }
-  // Later shapes sit in front of earlier ones, so none fight for depth.
-  list.forEach((g, i) => g.translate(0, 0, i * 0.0022));
-  return kit.mesh(list, false);
-}

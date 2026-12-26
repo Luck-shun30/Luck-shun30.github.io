@@ -54,7 +54,7 @@ export function hitsFace(faces: ScreenRect[], box: ScreenRect, margin: number): 
 }
 
 // A phone's faces fill the width, leaving only slim strips of hill to use.
-const margin = (view: View, wide: number) => (view.width < view.height ? 6 : wide);
+const margin = (view: View, wide: number) => (view.width < view.height ? 3 : wide);
 
 const onScreen = (view: View, b: ScreenRect) => b.x + b.width > 0 && b.x < view.width && b.y + b.height > 0 && b.y < view.height;
 
@@ -137,8 +137,8 @@ export class Finder {
     this.cast(view, 7, 48, spot);
     if (!this.land.clear(spot.x, spot.z, body.radius)) return this.fail('ground');
     if (!screenBox(view, spot.x, spot.y, spot.z, body, this.box)) return this.fail('size');
-    if (this.box.height < (view.width < view.height ? 32 : 62) || this.box.height > 210) return this.fail('size');
-    const spare = view.width < view.height ? this.box.width * 0.4 : 0;
+    if (this.box.height < (view.width < view.height ? 22 : 44) || this.box.height > 210) return this.fail('size');
+    const spare = view.width < view.height ? this.box.width * 0.6 : this.box.width * 0.2;
     if (this.box.x < -spare || this.box.x + this.box.width > view.width + spare || this.box.y < 0 || this.box.y + this.box.height > view.height) return this.fail('size');
     if (hitsFace(view.faces, this.box, margin(view, 24))) return this.fail('face');
     // Where it may stop and stand it must be wholly in the open, on fairly level ground.

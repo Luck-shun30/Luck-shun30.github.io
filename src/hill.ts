@@ -128,15 +128,15 @@ export function heightAt(x: number, z: number): number {
 /* ------------------------------------------------------------ ground */
 
 const SECTORS = 8;
-/** The first meshes of buildHill() are the open ground. */
-export const GROUND_MESHES = SECTORS;
 
-function ground(): BufferGeometry[] {
+/** The open ground, in sectors. */
+export function* buildGround(): Generator<void, BufferGeometry[]> {
   const radii: number[] = [0];
   for (let r = 1.2; r < 76; r += 1.25) radii.push(r);
   for (let r = 79, step = 4; r < 200; r += step, step *= 1.3) radii.push(r);
   const seg = 208;
-  const grid: Vector3[][] = radii.map((r, i) => {
+  const grid: Vector3[][] = [];
+  for (const [i, r] of radii.entries()) {
     const row: Vector3[] = [];
     for (let j = 0; j < seg; j++) {
       const jr = i === 0 ? 0 : (hash2(i, j) - 0.5) * 0.45;
@@ -146,9 +146,10 @@ function ground(): BufferGeometry[] {
       const x = Math.sin(a) * rr;
       const z = Math.cos(a) * rr;
       row.push(new Vector3(x, heightAt(x, z), z));
+      if (j % 52 === 51) yield;
     }
-    return row;
-  });
+    grid.push(row);
+  }
 
   const sectors = Array.from({ length: SECTORS }, () => ({ pos: [] as number[], col: [] as number[] }));
   const color = new Color();
@@ -182,8 +183,10 @@ function ground(): BufferGeometry[] {
       face(s, a, b, c, i * seg + j);
       if (i > 0) face(s, a, c, d, i * seg + j + 100000);
     }
+    if (i % 6 === 5) yield;
   }
-  return sectors.map(({ pos, col }) => {
+  const out: BufferGeometry[] = [];
+  for (const { pos, col } of sectors) {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
     g.computeVertexNormals();
@@ -191,14 +194,16 @@ function ground(): BufferGeometry[] {
     g.setAttribute('ao', new BufferAttribute(new Float32Array(pos.length / 3).fill(1), 1));
     const index = new Uint32Array(pos.length / 3).map((_, i) => i);
     g.setIndex(new BufferAttribute(index, 1));
-    return g;
-  });
+    out.push(g);
+    yield;
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------ platforms */
 
 /** Flat top with a soft lip, plus the boulders that hold it up. Terrace local frame. */
-function platform(t: Terrace, seed: number): BufferGeometry[] {
+function* platform(t: Terrace, seed: number): Generator<void, BufferGeometry[]> {
   const rng = kit.seeded(seed);
   const w = t.width;
   const d = t.depth;
@@ -264,7 +269,9 @@ function platform(t: Terrace, seed: number): BufferGeometry[] {
 
   const out: BufferGeometry[] = [top, side];
   let along = 0;
+  yield;
   for (let i = 0; i < outline.length; i++) {
+    if (i % 3 === 2) yield;
     const a = outline[i];
     const b = outline[(i + 1) % outline.length];
     const len = a.distanceTo(b);
@@ -291,6 +298,20 @@ function toWorldGeometry(t: Terrace, list: BufferGeometry[]): BufferGeometry[] {
 
 /* ------------------------------------------------------------ path steps */
 
+/** Where the lantern glass of one leg hangs. */
+export function pathLamps(leg: number): Vector3[] {
+  const out: Vector3[] = [];
+  pathPoints.filter((p) => p.leg === leg).forEach(({ p, tangent }, i) => {
+    if (i % 9 !== 4) return;
+    const n = new Vector3(tangent.z, 0, -tangent.x).normalize();
+    if (n.dot(new Vector3(p.x, 0, p.z)) > 0) n.negate();
+    const at = p.clone().addScaledVector(n, 1.1);
+    at.y = p.y + 1.15;
+    if (terraces.every((t) => terraceDistance(t, at.x, at.z) > 0.8)) out.push(at);
+  });
+  return out;
+}
+
 function steps(leg: number): BufferGeometry[] {
   const rng = kit.seeded(700 + leg);
   const pts = pathPoints.filter((p) => p.leg === leg);
@@ -310,6 +331,15 @@ function steps(leg: number): BufferGeometry[] {
     }
   });
   out.push(...kit.ropeFence(posts, rng, 0.8));
+  // Lantern posts on the inner side of the way down; their light is the engine's.
+  for (const at of pathLamps(leg)) {
+    out.push(
+      kit.place(kit.cylinder(0.06, 1.35, P.timberDark, rng, 7, 0.02), { x: at.x, y: at.y - 0.72, z: at.z }),
+      kit.place(kit.box(0.34, 0.07, 0.34, P.ink, rng, 0.02), { x: at.x, y: at.y + 0.19, z: at.z }),
+      kit.place(kit.box(0.26, 0.06, 0.26, P.ink, rng, 0.02), { x: at.x, y: at.y - 0.18, z: at.z }),
+      kit.place(kit.rock(0.2, rng), { x: at.x, y: at.y - 1.38, z: at.z }),
+    );
+  }
   return out;
 }
 
@@ -362,9 +392,11 @@ function blocks(sights: Sight[], x: number, z: number, base: number, height: num
   return false;
 }
 
-function forest(): BufferGeometry[][] {
+/** Trees, shrubs and rocks by sector, and the extra planting along each leg of the way down. */
+export function* buildForest(): Generator<void, { sectors: BufferGeometry[][]; legs: BufferGeometry[][] }> {
   const rng = kit.seeded(31);
   const sights = sightLines();
+  yield;
   const sectors: BufferGeometry[][] = Array.from({ length: SECTORS }, () => []);
   const sector = (x: number, z: number) => Math.floor(((Math.atan2(x, z) / (Math.PI * 2) + 1) % 1) * SECTORS) % SECTORS;
   const taken: Vector3[] = [];
@@ -373,6 +405,7 @@ function forest(): BufferGeometry[][] {
     terraces.every((t) => terraceDistance(t, x, z) > pad) && pathDistance(x, z)[0] > pad * 0.8;
 
   for (let i = 0; i < 7000 && taken.length < 760; i++) {
+    if (i % 40 === 39) yield;
     const r = i % 7 === 0 ? 70 + rng() * 75 : 4 + Math.sqrt(rng()) * 70;
     const a = rng() * Math.PI * 2;
     const x = Math.sin(a) * r;
@@ -393,6 +426,7 @@ function forest(): BufferGeometry[][] {
 
   // Low shrubs soften the ledges where a tree would block a view.
   for (let i = 0; i < 2600; i++) {
+    if (i % 40 === 39) yield;
     const r = 9 + Math.sqrt(rng()) * 62;
     const a = rng() * Math.PI * 2;
     const x = Math.sin(a) * r;
@@ -407,6 +441,7 @@ function forest(): BufferGeometry[][] {
   }
 
   for (let i = 0; i < 900; i++) {
+    if (i % 40 === 39) yield;
     const r = 6 + Math.sqrt(rng()) * 68;
     const a = rng() * Math.PI * 2;
     const x = Math.sin(a) * r;
@@ -418,14 +453,60 @@ function forest(): BufferGeometry[][] {
     if (big && blocks(sights, x, z, y, size, size)) continue;
     sectors[sector(x, z)].push(kit.place(kit.rock(size, rng, rng() < 0.55 ? P.rock : P.rockLight), { x, y: y + size * 0.15, z, ry: rng() * 6 }));
   }
-  return sectors;
+
+  // The slopes the camera looks at on its way between two stops get more to see.
+  const legs: BufferGeometry[][] = terraces.slice(1).map(() => []);
+  for (let leg = 0; leg < terraces.length - 1; leg++) {
+    const a = terraces[leg].position;
+    const b = terraces[leg + 1].position;
+    const from = Math.atan2(a.x, a.z);
+    let turn = Math.atan2(b.x, b.z) - from;
+    turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+    const angle = from + turn / 2;
+    const radius = (Math.hypot(a.x, a.z) + Math.hypot(b.x, b.z)) / 2;
+    for (let i = 0; i < 190; i++) {
+      if (i % 20 === 19) yield;
+      const d = Math.sqrt(rng()) * 14;
+      const around = rng() * Math.PI * 2;
+      const x = Math.sin(angle) * radius + Math.cos(around) * d;
+      const z = Math.cos(angle) * radius + Math.sin(around) * d;
+      const kind = rng();
+      const size = 0.35 + rng() * 0.45;
+      if (!free(x, z, size + 0.35)) continue;
+      const y = heightAt(x, z);
+      if (blocks(sights, x, z, y, size * 3, size)) continue;
+      // Toadstools and pines want level ground; on a cliff they look stuck on.
+      const slope = Math.max(Math.abs(heightAt(x + 0.5, z) - y), Math.abs(heightAt(x, z + 0.5) - y));
+      if (slope > (kind >= 0.75 && kind < 0.9 ? 0.3 : kind < 0.26 ? 0.9 : 2)) continue;
+      const list = legs[leg];
+      const green = ['#3E7452', '#527F50', '#6C9457'][Math.floor(rng() * 3)];
+      if (kind < 0.26) list.push(...kit.placeAll(kit.pine(1.3 + rng() * 1.6, Math.floor(rng() * 3), rng, 6), { x, y: y - 0.2, z }));
+      else if (kind < 0.55) list.push(...kit.placeAll(kit.bush(size, rng, green), { x, y: y - 0.08, z, ry: rng() * 6 }));
+      else if (kind < 0.75) {
+        // A shelf of rock with a little grass on it.
+        for (let k = 0; k < 3; k++) list.push(kit.place(kit.rock(size * (1.1 - k * 0.2), rng, k ? P.rockLight : P.rock), { x: x + (rng() - 0.5) * size * 2, y: y + size * 0.2, z: z + (rng() - 0.5) * size * 2, ry: rng() * 6 }));
+        list.push(...kit.placeAll(kit.tuft(rng), { x, y: y + size * 0.75, z }));
+      } else if (kind < 0.9) {
+        for (let k = 0; k < 4; k++) {
+          const at = { x: x + (rng() - 0.5) * 0.9, z: z + (rng() - 0.5) * 0.9 };
+          const h = 0.18 + rng() * 0.22;
+          const foot = heightAt(at.x, at.z);
+          list.push(
+            kit.place(kit.cylinder(h * 0.22, h, P.cream, rng, 6, 0.02), { ...at, y: foot + h / 2 - 0.04 }),
+            kit.place(kit.ball(h * 0.7, rng() < 0.7 ? P.barn : '#D9703C', rng, 1, 0.55), { ...at, y: foot + h }),
+          );
+        }
+      } else list.push(...kit.placeAll(kit.tuft(rng), { x, y, z }), ...kit.placeAll(kit.tuft(rng), { x: x + 0.4, y: heightAt(x + 0.4, z), z }));
+    }
+  }
+  return { sectors, legs };
 }
 
-/** World-space static geometry, grouped into one mesh per entry. */
-export function buildHill(): BufferGeometry[] {
-  const land = ground();
-  const platforms = terraces.map((t, i) => kit.merge(toWorldGeometry(t, platform(t, 100 + i))));
-  const paths = terraces.slice(0, -1).map((_, i) => kit.merge(steps(i)));
-  const trees = forest().map((list) => (list.length ? kit.merge(list) : null)).filter((g): g is BufferGeometry => !!g);
-  return [...land, ...platforms, ...paths, ...trees];
+/** One terrace's platform and the path down to the next, in world space. */
+export function* buildLedge(i: number): Generator<void, BufferGeometry[]> {
+  const out = toWorldGeometry(terraces[i], yield* platform(terraces[i], 100 + i));
+  yield;
+  if (i < terraces.length - 1) out.push(...steps(i));
+  yield;
+  return out;
 }

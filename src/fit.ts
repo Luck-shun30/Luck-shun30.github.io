@@ -62,6 +62,7 @@ export function fitPose(base: Pose, faces: FaceBox[], width: number, height: num
       fov: (Math.atan(lens) * 360) / Math.PI,
       ox: sx / (2 * lens * aspect),
       oy: -sy / (2 * lens),
+      crest: base.crest,
     },
     scales: faces.map((_, i) => scaleAt(i, lens)),
   };

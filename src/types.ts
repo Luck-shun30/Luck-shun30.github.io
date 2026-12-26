@@ -67,6 +67,8 @@ export interface Board extends Placement {
   portrait?: Partial<Placement>;
   /** Placeholder: the surface is only drawn while its text shows. */
   temporary?: boolean;
+  /** View ids (`stop:name`) in which the face stays blank although it could be seen. */
+  hiddenIn?: string[];
 }
 
 /* ---------------------------------------------------------------- views */
@@ -85,6 +87,11 @@ export interface View {
   fov: number;
   /** Night to day, 0 to 1. */
   dawn: number;
+  /**
+   * How far the camera and what it looks at rise, in metres, halfway through
+   * the glide between this view and the one before it.
+   */
+  crest?: [camera: number, target: number];
 }
 
 /** Scroll order. Portrait has its own list: one close-up per fact. */

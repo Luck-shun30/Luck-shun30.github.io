@@ -4,15 +4,13 @@
  * been built, including props added later.
  */
 import { Matrix4, Mesh, Object3D, Vector3 } from 'three';
-import { GROUND_MESHES, terraceDistance } from '../hill.ts';
+import { terraceDistance } from '../hill.ts';
 import { terraces } from '../path.ts';
 
 export const CELL = 0.3;
 const HALF = 84;
 export const N = Math.ceil((HALF * 2) / CELL);
 const NONE = -1e4;
-/** buildHill(): ground sectors, then one platform per terrace, then the path legs. */
-const WALKABLE = GROUND_MESHES + terraces.length + terraces.length - 1;
 /** Geometry this far above the surface is in an animal's way (less is hopped or brushed)... */
 const STEP_OVER = 0.45;
 /** ...unless it is higher than this. */
@@ -26,24 +24,26 @@ export class Terrain {
   /** Lowest of the same, so that nothing hides what passes beneath it. */
   private under = new Float32Array(N * N).fill(-NONE);
   private solid = new Uint8Array(N * N);
-  private jobs: { mesh: Mesh; pass: number; from: number }[] = [];
+  private jobs: { mesh: Mesh; pass: number; from: number; to?: number }[] = [];
   ready = false;
 
+  /** Static meshes carry `ground`, or `walk`: how much of the front of their index can be stood on. */
   constructor(scene: Object3D, skip: Object3D) {
     const statics = scene.children.filter((o): o is Mesh => (o as Mesh).isMesh && o !== skip);
+    const ground = new Set(statics.filter((m) => m.userData.ground));
     const all: Mesh[] = [];
     const walk = (o: Object3D) => {
       // Hidden parts are spares that are not there to bump into. (Whole stops are hidden when far off.)
       if (o === skip || (!o.visible && o.parent !== scene)) return;
       const m = o as Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
       // Only painted solids: the sky dome and far ridges are not things to bump into.
-      if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && !Array.isArray(m.material) && (m.material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial && !m.material.transparent) all.push(m);
+      if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && !(m as { isBatchedMesh?: boolean }).isBatchedMesh && !Array.isArray(m.material) && (m.material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial && !m.material.transparent) all.push(m);
       for (const child of o.children) walk(child);
     };
     walk(scene);
-    statics.slice(0, WALKABLE).forEach((mesh, i) => this.jobs.push({ mesh, pass: i < GROUND_MESHES ? 0 : 1, from: 0 }));
+    for (const mesh of ground) this.jobs.push({ mesh, pass: 0, from: 0 });
+    for (const mesh of statics) if (mesh.userData.walk) this.jobs.push({ mesh, pass: 1, from: 0, to: mesh.userData.walk as number });
     // The open ground is already in the height grid: it must not count as an obstacle too.
-    const ground = new Set(statics.slice(0, GROUND_MESHES));
     for (const mesh of all) if (!ground.has(mesh)) this.jobs.push({ mesh, pass: 2, from: 0 });
   }
 
@@ -58,7 +58,7 @@ export class Terrain {
       const g = job.mesh.geometry;
       const pos = g.attributes.position;
       const index = g.index;
-      const count = index ? index.count : pos.count;
+      const count = job.to ?? (index ? index.count : pos.count);
       const m: Matrix4 = job.mesh.matrixWorld;
       let i = job.from;
       for (; i < count; i += 3) {

@@ -6,7 +6,7 @@ import type { Terrain } from './terrain.ts';
 const CLUSTERS = 12;
 const PER = 8;
 /** Loose ones drifting near the lens. */
-const CLOSE = 6;
+const CLOSE = 18;
 export const FLIES = CLUSTERS * PER + CLOSE;
 
 interface Cluster { x: number; y: number; z: number; age: number; life: number; live: boolean }
@@ -78,7 +78,7 @@ export class Fireflies {
     if (close) {
       // Down the sides and along the bottom, a few metres from the lens.
       const side = Math.random() < 0.5 ? -1 : 1;
-      this.spot.set(side * (0.45 + Math.random() * 0.5), -Math.random() * 0.9, 0.5).unproject(view.camera).sub(view.camera.position).normalize();
+      this.spot.set(side * (view.width < view.height ? 0.75 + Math.random() * 0.23 : 0.45 + Math.random() * 0.5), (view.width < view.height ? 0.8 - Math.random() * 1.75 : -Math.random() * 0.9), 0.5).unproject(view.camera).sub(view.camera.position).normalize();
       this.spot.multiplyScalar(6 + Math.random() * 5).add(view.camera.position);
       if (this.spot.y < land.ground(this.spot.x, this.spot.z) + 0.3) return;
     } else {
@@ -157,7 +157,7 @@ export class Fireflies {
       this.v.set(x, y, z).project(camera);
       this.box.x = (this.v.x * 0.5 + 0.5) * view.width - 2;
       this.box.y = (0.5 - this.v.y * 0.5) * view.height - 2;
-      const over = hitsFace(view.faces, this.box, close ? 40 : 6) ? 0 : 1;
+      const over = hitsFace(view.faces, this.box, close ? (view.width < view.height ? 8 : 40) : 4) ? 0 : 1;
       this.shade[i] = still ? over : this.shade[i] + (over - this.shade[i]) * Math.min(1, dt * 6);
       this.glow[i] = blink * born * this.shade[i] * (close ? 0.7 : 1);
     }

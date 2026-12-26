@@ -7,5 +7,5 @@ import { build as pitch } from './pitch.ts';
 import { build as tools } from './tools.ts';
 import { build as workshop } from './workshop.ts';
 
-/** In path order. The bake relies on this order. */
-export const buildStops = (): Stop[] => [dome(), cabin(), workshop(), tools(), camp(), lookout(), pitch()];
+/** In path order. */
+export const builders: (() => Generator<void, Stop>)[] = [dome, cabin, workshop, tools, camp, lookout, pitch];

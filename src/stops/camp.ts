@@ -12,7 +12,6 @@ import { terrace } from '../path.ts';
 import type { Board, Frame, Hotspot, Stop } from '../types.ts';
 import { BIG, SMALL, V, guy, ridgeTent, sheet, triangle, wallTent, type Paint } from './camp-tent.ts';
 import { campProps, campSign, deck, FIRE, LEDGE } from './camp-props.ts';
-import { emblem } from './camp-marks.ts';
 
 const P = kit.P;
 
@@ -143,13 +142,15 @@ function tentGlow() {
   let from = 0;
   const warm = new Color('#FF9A3C').multiplyScalar(0.55);
   for (const p of TENTS) {
-    const own: { g: BufferGeometry; k: (x: number, y: number, z: number) => number }[] = [];
+    // `inside` glows warm; canvas and gable glow in the tent's own hue.
+    const own: { g: BufferGeometry; inside?: boolean; k: (x: number, y: number, z: number) => number }[] = [];
+    const hue = new Color(p.paint.main).multiplyScalar(0.85);
     const size = p.big ? BIG : SMALL;
     const h = size.w / 2;
     if (p.big) {
       const { eave, peak, depth, w } = BIG;
       // The open doorway behind the flap.
-      own.push({ g: sheet((u, v) => V((u - 0.5) * (w - 0.1), 0.1 + (eave - 0.1) * v, -depth + 0.06), 8, 6, P.white, undefined, 0.01), k: (x, y) => 0.85 * Math.max(0.15, 1 - Math.hypot(x * 0.45, y - 1.1) / 2) });
+      own.push({ inside: true, g: sheet((u, v) => V((u - 0.5) * (w - 0.1), 0.1 + (eave - 0.1) * v, -depth + 0.06), 8, 6, P.white, undefined, 0.01), k: (x, y) => 0.85 * Math.max(0.15, 1 - Math.hypot(x * 0.45, y - 1.1) / 2) });
       own.push({ g: triangle(V(-h + 0.1, eave, 0.09), V(h - 0.1, eave, 0.09), V(0, peak - 0.14, 0.09), P.white), k: (x, y) => 0.55 * Math.max(0, 1 - Math.hypot(x * 0.6, y - 3.3) / 1.4) });
       for (const s of [-1, 1]) {
         own.push({
@@ -163,7 +164,7 @@ function tentGlow() {
       }
     } else {
       const { peak, depth } = SMALL;
-      own.push({ g: triangle(V(-h + 0.1, 0.1, -depth + 0.14), V(h - 0.1, 0.1, -depth + 0.14), V(0, peak - 0.16, -depth + 0.14), P.white), k: (x, y) => Math.max(0.25, 1 - Math.hypot(x, y - 0.7) / 1.4) });
+      own.push({ inside: true, g: triangle(V(-h + 0.1, 0.1, -depth + 0.14), V(h - 0.1, 0.1, -depth + 0.14), V(0, peak - 0.16, -depth + 0.14), P.white), k: (x, y) => Math.max(0.25, 1 - Math.hypot(x, y - 0.7) / 1.4) });
       for (const s of [-1, 1]) {
         own.push({
           g: sheet((u, v) => {
@@ -179,14 +180,15 @@ function tentGlow() {
       const a = u * Math.PI * 2;
       return V(Math.cos(a) * v * h * 1.05, 0.03, 0.55 - Math.sin(a) * v * 0.8);
     }, 20, 5, P.white, undefined, 0.002);
-    own.push({ g: rings, k: (x, _y, z) => 0.3 * Math.max(0, 1 - Math.hypot(x / (h * 1.05), (z - 0.55) / 0.8)) });
+    own.push({ inside: true, g: rings, k: (x, _y, z) => 0.3 * Math.max(0, 1 - Math.hypot(x / (h * 1.05), (z - 0.55) / 0.8)) });
 
-    for (const { g, k } of own) {
+    for (const { g, k, inside } of own) {
+      const c = inside ? warm : hue;
       const pos = g.attributes.position;
       const base = new Float32Array(pos.count * 3);
       for (let i = 0; i < pos.count; i++) {
         const f = k(pos.getX(i), pos.getY(i), pos.getZ(i));
-        base.set([warm.r * f, warm.g * f, warm.b * f], i * 3);
+        base.set([c.r * f, c.g * f, c.b * f], i * 3);
       }
       stand([g], p);
       parts.push(g);
@@ -281,16 +283,23 @@ function fire() {
 
 /* ---------------------------------------------------------------- build */
 
-export function build(): Stop {
+export function* build(): Generator<void, Stop> {
   const { width, depth } = terrace('camp');
+  yield;
   const rng = kit.seeded(203);
+  yield;
   const statics: BufferGeometry[] = [...campProps(width, depth)];
+  yield;
   const dynamics = new Group();
+  yield;
   const boards: Board[] = [];
+  yield;
   const hotspots: Hotspot[] = [];
 
   // Tents, and the hardware each lantern hangs from.
+  yield;
   const frame = (kit.lantern(P.amber).children[0] as Mesh).geometry;
+  yield;
   TENTS.forEach((p) => {
     statics.push(...stand(p.big ? wallTent(p.paint, rng) : ridgeTent(p.paint, rng), p));
     const at = hang(p);
@@ -300,14 +309,17 @@ export function build(): Stop {
     ];
     statics.push(...stand(hook, p));
   });
+  yield;
   for (const p of TENTS) if (p.big && p.y > 0) statics.push(...stand(deck(BIG.w + 0.45, BIG.depth + 0.7, p.y, rng).map((g) => g.translate(0, -p.y, -0.85)), p));
   // Guys that hold the flaps out.
+  yield;
   for (const p of TENTS) {
     if (!p.big) continue;
     for (const s of [-1, 1]) statics.push(...stand(guy(V(s * (FLAP.w / 2 - 0.05), 0.55, 0.3), V(s * (BIG.w / 2 + 0.12), -p.y, 0.95), rng), p));
   }
 
   // The lettered flaps.
+  yield;
   const flaps = TENTS.filter((p) => p.big).map((p, i) => {
     const f = flap(p.paint, 60 + i);
     const at = world(p, 0, FLAP.top, 0.22);
@@ -319,32 +331,30 @@ export function build(): Stop {
     yaw.add(f.root);
     dynamics.add(yaw);
     boards.push({ element: LETTERED[i], anchor: f.anchor, width: FLAP.w - 0.22, height: FLAP.h - 0.14, cssWidth: 320, portrait: { cssWidth: 320 } });
-    const mark = emblem(i);
-    mark.position.set(0, -FLAP.h / 2, 0.035);
-    f.root.add(mark);
-    const live = { ...f, mark, hover: 0 };
+    const live = { ...f, hover: 0 };
     // Hovering the lettering ripples the cloth. Nothing to click, so no pick shape.
     hotspots.push({ object: new Object3D(), control: LETTERED[i], onHover: (a) => { live.hover = a; } });
     return live;
   });
 
   // A broad sign for wide screens and a taller one for phones, on one spot.
-  const sign = campSign(kit.seeded(204), 4.4, 2.7);
-  const tall = campSign(kit.seeded(206), 3.6, 3.3, 4.2);
-  const signMarks = [sign, tall].map((s) => {
-    const mark = emblem(3);
-    mark.position.z = 0.045;
-    s.object.add(mark);
-    dynamics.add(s.object);
-    return mark;
-  });
+  yield;
+  const sign = campSign(kit.seeded(204), 4.3, 2.3, 4.55, 4.0);
+  yield;
+  const tall = campSign(kit.seeded(206), 3.4, 2.75, 4.5, 3.7);
+  yield;
+  dynamics.add(sign.object, tall.object);
+  yield;
   boards.push({
     element: '#camp-sign', anchor: sign.anchor, object: sign.object, width: sign.width, height: sign.height, cssWidth: 430,
     portrait: { anchor: tall.anchor, object: tall.object, width: tall.width, height: tall.height, cssWidth: 352 },
   });
 
+  yield;
   const glass = lanternGlass();
+  yield;
   const shine = tentGlow();
+  yield;
   const halos: Sprite[] = TENTS.map((p) => {
     const at = hang(p);
     const s = kit.glow('#FFB04A', p.big ? 1.5 : 1.15, 0.55);
@@ -353,19 +363,31 @@ export function build(): Stop {
     dynamics.add(s);
     return s;
   });
+  yield;
   const flames = fire();
+  yield;
   dynamics.add(flames.root, shine.mesh);
 
   // Clicking any lantern (or the lit one on the sign) uses the sign's button.
+  yield;
   const lamps = new Group().add(glass.mesh, sign.lamp);
+  yield;
   dynamics.add(lamps);
+  yield;
   const levels = TENTS.map(() => 0);
+  yield;
   levels.forEach((_, i) => glass.set(i, 0));
+  yield;
   let on = false;
+  yield;
   let since = 100;
+  yield;
   let toggled = false;
+  yield;
   let lampHover = 0;
+  yield;
   let drawn = -1;
+  yield;
   hotspots.push({
     object: lamps,
     control: '#lantern-button',
@@ -399,17 +421,6 @@ export function build(): Stop {
       if (lampHover !== drawn) {
         sign.lamp.scale.setScalar(1 + lampHover * 0.16);
         drawn = lampHover;
-        moving = true;
-      }
-      // A painted mark fills a face while its words are elsewhere.
-      const tents = f.view === 'camp:tents';
-      const marks: [Object3D, boolean][] = [
-        ...signMarks.map((m): [Object3D, boolean] => [m, f.view !== 'camp:fire']),
-        ...flaps.map((x, i): [Object3D, boolean] => [x.mark, !tents && f.view !== `camp:${LETTERED[i].slice(6)}`]),
-      ];
-      for (const [mark, show] of marks) {
-        if (mark.visible === show) continue;
-        mark.visible = show;
         moving = true;
       }
       for (const flapped of flaps) {

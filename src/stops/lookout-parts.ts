@@ -2,22 +2,6 @@
 import { BufferGeometry, ExtrudeGeometry, Mesh, Object3D, PlaneGeometry, Shape, ShapeGeometry } from 'three';
 import * as kit from '../kit.ts';
 
-/** Outline with rounded lower corners and a softly arched top, centred on the origin. */
-export function arch(w: number, h: number, rise: number, r = 0.14): Shape {
-  const x = w / 2;
-  const y = h / 2;
-  const s = new Shape();
-  s.moveTo(-x + r, -y);
-  s.lineTo(x - r, -y);
-  s.quadraticCurveTo(x, -y, x, -y + r);
-  s.lineTo(x, y - rise);
-  s.bezierCurveTo(x, y - rise * 0.1, x * 0.55, y, 0, y);
-  s.bezierCurveTo(-x * 0.55, y, -x, y - rise * 0.1, -x, y - rise);
-  s.lineTo(-x, -y + r);
-  s.quadraticCurveTo(-x, -y, -x + r, -y);
-  return s;
-}
-
 /** A bevelled slab cut from an outline, centred on z = 0. */
 export function slab(shape: Shape, depth: number, hex: string, rng?: kit.Rng, bevel = 0.06): BufferGeometry {
   const g = new ExtrudeGeometry(shape, { depth: depth - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 7 });
