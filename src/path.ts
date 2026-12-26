@@ -9,9 +9,10 @@ import { views as pitch } from './views/pitch.ts';
 import { views as tools } from './views/tools.ts';
 import { views as workshop } from './views/workshop.ts';
 
-const spot = (id: StopId, degrees: number, radius: number, y: number, width: number, depth: number): Terrace => {
+/** `turn` faces a terrace away from straight out from the hill, in degrees. */
+const spot = (id: StopId, degrees: number, radius: number, y: number, width: number, depth: number, turn = 0): Terrace => {
   const a = (degrees * Math.PI) / 180;
-  return { id, position: new Vector3(Math.sin(a) * radius, y, Math.cos(a) * radius), yaw: a, width, depth };
+  return { id, position: new Vector3(Math.sin(a) * radius, y, Math.cos(a) * radius), yaw: a + (turn * Math.PI) / 180, width, depth };
 };
 
 /** +yaw is the way down: each terrace's +X points at the next stop. */
@@ -21,8 +22,9 @@ export const terraces: Terrace[] = [
   spot('workshop', 140, 30, 39, 24, 9),
   spot('tools', 210, 34, 34, 15, 9),
   spot('camp', 270, 41, 25, 15, 9),
-  spot('lookout', 333, 50, 14, 15, 9),
-  spot('pitch', 400, 65, 0, 26, 14),
+  // The last two look outwards, at the sunrise: along the slope, then over the valley.
+  spot('lookout', 333, 66, 14, 21, 10, -130),
+  spot('pitch', 400, 86, 0, 26, 14, 180),
 ];
 
 export const terrace = (id: StopId): Terrace => terraces.find((t) => t.id === id)!;
