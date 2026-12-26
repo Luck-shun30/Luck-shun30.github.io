@@ -57,7 +57,7 @@ let loading: Promise<void> | undefined;
 
 /** The record layout of public/stars.bin (scripts/stars.ts). */
 function load(): Promise<void> {
-  return (loading ??= fetch(`${import.meta.env.BASE_URL}stars.bin`)
+  return (loading ??= fetch(`${import.meta.env.BASE_URL}${__STARS_BIN__}`)
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`stars: ${r.status}`))))
     .then((buffer) => {
       const view = new DataView(buffer);

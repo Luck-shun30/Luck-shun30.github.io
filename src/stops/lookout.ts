@@ -75,7 +75,8 @@ function stone(out: BufferGeometry[], faces: Faces, parent: Object3D, kind: numb
   for (const [px, py] of outline.filter((_, i) => i > 0 && i % 2 === 0)) {
     out.push(kit.place(kit.rock(0.42 + rng() * 0.14, rng, rng() < 0.5 ? body : '#68767C'), { x: x + px * 0.66, y: y + py * 0.62, z: z - 0.52, ry: rng() * 6 }));
   }
-  for (const s of [-1, 1]) {
+  // Loose chips lie on the ground only, not up on the bank.
+  for (const s of y < 1 ? [-1, 1] : []) {
     out.push(kit.place(kit.rock(0.17 + rng() * 0.15, rng, rng() < 0.5 ? P.rock : '#77858A'), { x: x + s * (0.82 + rng() * 0.2), y: y + 0.08, z: z + 0.3 + rng() * 0.1, ry: rng() * 6 }));
   }
   // Moss along the highest edge.
@@ -83,23 +84,26 @@ function stone(out: BufferGeometry[], faces: Faces, parent: Object3D, kind: numb
   for (let i = 0; i < 3; i++) {
     out.push(kit.place(kit.ball(0.08 + rng() * 0.07, rng() < 0.5 ? P.moss : '#6C9457', rng, 1, 0.5), { x: x + top[0] + (i - 1) * 0.17, y: y + top[1] - 0.03 - Math.abs(i - 1) * 0.04, z: z + 0.08 }));
   }
-  if (rng() < 0.7) out.push(...kit.placeAll(kit.tuft(rng), { x: x + (rng() - 0.5) * 1.4, y, z: z + 0.46 }));
+  if (y < 1 && rng() < 0.7) out.push(...kit.placeAll(kit.tuft(rng), { x: x + (rng() - 0.5) * 1.4, y, z: z + 0.46 }));
   return faces.add(parent, x, y + 0.66, z + 0.325, 1.62, 1.18, split(rng));
 }
 
-/** A rough heap that lifts the back group clear of the front one. */
+/**
+ * A bank that lifts the back group clear of the front one: a few big, dark
+ * blocks, so the stones above keep their own outlines against it.
+ */
 function heap(x: number, width: number, height: number, z: number, rng: kit.Rng): BufferGeometry[] {
   const out: BufferGeometry[] = [];
-  for (let y = 0.2; y < height; y += 0.42) {
-    const reach = width / 2 - (y / height) * 0.35;
-    for (let bx = x - reach + rng() * 0.3; bx < x + reach; bx += 0.5 + rng() * 0.3) {
-      out.push(kit.place(kit.rock(0.34 + rng() * 0.16, rng, rng() < 0.5 ? '#53636A' : P.rock), { x: bx, y: y + (rng() - 0.5) * 0.16, z: z - 0.2 + rng() * 0.3, ry: rng() * 6 }));
+  for (let y = 0.25; y < height - 0.3; y += 0.58) {
+    const reach = width / 2 - (y / height) * 0.5;
+    for (let bx = x - reach + rng() * 0.3; bx < x + reach; bx += 0.92 + rng() * 0.2) {
+      out.push(kit.place(kit.rock(0.56 + rng() * 0.1, rng, '#5B6C70'), { x: bx, y: y + (rng() - 0.5) * 0.08, z: z - 0.3 + rng() * 0.15, ry: rng() * 6 }));
     }
   }
-  // Grass and a shrub or two in the cracks, so it is a bank and not a rubble tip.
-  for (let i = 0; i < 12; i++) {
-    const at = { x: x + (rng() - 0.5) * width, y: rng() * height * 0.8, z: z + 0.34 };
-    out.push(...(i % 3 ? kit.placeAll(kit.tuft(rng), at) : kit.placeAll(kit.bush(0.3 + rng() * 0.16, rng, i % 2 ? '#3E7452' : '#527F50'), at)));
+  // A little green, low down.
+  for (let i = 0; i < 4; i++) {
+    const at = { x: x + ((i + 0.2 + rng() * 0.6) / 4 - 0.5) * width, y: rng() * height * 0.35, z: z + 0.3 };
+    out.push(...(i % 2 ? kit.placeAll(kit.tuft(rng), at) : kit.placeAll(kit.bush(0.3 + rng() * 0.12, rng, '#3E7452'), at)));
   }
   return out;
 }

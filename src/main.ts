@@ -5,6 +5,7 @@
 import { initDialogs, type React3d } from './dialogs.ts';
 import type { Engine } from './engine.ts';
 import { initMenu } from './menu.ts';
+import { initPlace } from './place.ts';
 import { showStills } from './stills.ts';
 
 let engine: Engine | undefined;
@@ -13,13 +14,14 @@ let react: React3d | undefined;
 initDialogs(() => react);
 
 initMenu();
+initPlace();
 
 // Keyboard focus walks the camera to whatever has it.
 let pointerDown = false;
 window.addEventListener('pointerdown', () => { pointerDown = true; }, true);
 window.addEventListener('pointerup', () => { window.setTimeout(() => { pointerDown = false; }); }, true);
 document.querySelector('main')!.addEventListener('focusin', (e) => {
-  if (!engine || pointerDown) return;
+  if (!engine || pointerDown || !document.documentElement.classList.contains('world')) return;
   const element = e.target as Element;
   if (engine.showing(element)) return;
   const i = engine.viewOf(element);
@@ -38,7 +40,7 @@ requestAnimationFrame(() => {
       react = engine.react;
     } catch (error) {
       document.documentElement.classList.remove('world');
-      console.warn('3D world unavailable, showing the plain page.', error);
+      console.info('3D world unavailable, showing the plain page.', error);
       showStills();
     }
   });

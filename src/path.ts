@@ -122,6 +122,9 @@ export function stopAt(u: number, views: PathView[]): number {
 
 /* ---------------------------------------------------------------- scroll */
 
+/** A tall window, or one as short as a phone on its side, gets one face to a view. */
+export const closeUps = (width: number, height: number) => width < height || height < 500;
+
 /** Scroll distance per view, in svh. */
 export const PER_VIEW = { land: 110, port: 95 };
 /** Share of that distance during which the camera holds still. */
