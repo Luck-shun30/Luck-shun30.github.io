@@ -88,11 +88,56 @@ button:active, .button:active { transform: translateY(2px); box-shadow: 0 1px 0 
 .spot.hot, .spot:hover { background: var(--lamp); }
 .spot { background: var(--cream); border-color: var(--ink); box-shadow: 0 3px 0 var(--ink), 0 0 0 3px var(--lamp); }
 
-.menu { position: fixed; z-index: 20; top: max(12px, env(safe-area-inset-top)); right: 12px; text-align: right; }
-.menu nav { margin-top: 10px; background: var(--cream); color: var(--ink); border-radius: var(--r-sign); padding: 10px 6px; text-align: left; box-shadow: 0 10px 30px #06101a80; }
-.menu ol { list-style: none; margin: 0; padding: 0; }
-.menu a { display: block; padding: 9px 20px; font: 700 18px var(--head); text-decoration: none; }
-.menu a:hover { background: #e6d3ac; }
+/* ---------- menu: a trail sign that opens a trail map ---------- */
+.menu { position: fixed; z-index: 20; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: flex-end; }
+/* A plank on a short post. */
+#menu-button {
+  position: relative;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 18px 8px 16px;
+  border-color: var(--timber-dark);
+  box-shadow: inset 0 0 0 3px var(--cream), inset 0 0 0 4.5px #a8623a8c, 0 3px 0 var(--timber-dark), 0 6px 16px #06101a80;
+}
+#menu-button::before { content: ''; width: 18px; height: 12px; background: var(--barn); clip-path: polygon(0 0, 66% 0, 100% 50%, 66% 100%, 0 100%); }
+#menu-button::after { content: ''; position: absolute; z-index: -1; top: calc(100% + 2px); left: calc(50% - 5px); width: 10px; height: 13px; border-radius: 0 0 2px 2px; background: linear-gradient(90deg, var(--timber) 50%, var(--timber-dark) 50%); }
+#menu-button:focus-visible { box-shadow: 0 0 0 7px var(--ink); }
+#menu-button[aria-expanded='true'] { background: #e6d3ac; }
+.menu nav {
+  position: relative;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 88px);
+  max-height: calc(100dvh - 88px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--timber) transparent;
+  padding: 10px 8px;
+  background: var(--cream);
+  color: var(--ink);
+  border: 3px solid var(--timber);
+  border-radius: var(--r-sign);
+  box-shadow: 0 12px 34px #06101a99;
+  animation: map-in 0.2s ease-out;
+}
+@keyframes map-in { from { opacity: 0; transform: translateY(-8px); } }
+.menu ol { position: relative; list-style: none; margin: 0; padding: 0; }
+.trail-line { position: absolute; top: 10px; left: 8px; fill: none; stroke: var(--timber); stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 0.1 9; }
+.menu li a { position: relative; display: flex; align-items: center; height: 56px; padding: 0 8px 0 74px; border-radius: var(--r-button); font: 700 19px var(--head); text-decoration: none; }
+.menu li a:hover { background: #e6d3ac80; }
+.menu li a:active { background: #d9c194; }
+.menu li a:focus-visible { outline-offset: -3px; outline-color: var(--ink); box-shadow: inset 0 0 0 6px var(--lamp); }
+.menu a[aria-current] { background: #e6d3ac; }
+/* You are here: a pennant. */
+.menu a[aria-current]::after { content: ''; margin-left: auto; width: 16px; height: 18px; background: linear-gradient(var(--ink), var(--ink)) left / 2px 100% no-repeat, linear-gradient(var(--barn), var(--barn)) 2px 0 / 14px 11px no-repeat; }
+.trail-node { position: absolute; top: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--cream); border: 2px solid var(--timber-dark); }
+.trail-node svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.menu a[aria-current] .trail-node { background: var(--barn); border-color: #7c2a1d; }
+.menu a[aria-current] .trail-node svg { stroke: #fff6e3; }
+@media (max-width: 759.98px) {
+  .menu nav { width: calc(100vw - 24px); }
+}
 
 /* ---------- faces: the surfaces text sits on ---------- */
 .face { border-radius: var(--r-sign); padding: 22px 26px; color: var(--ink); background: var(--cream); }
@@ -130,36 +175,206 @@ h3.face { display: inline-block; padding: 8px 18px; }
 #ap-scores li { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14px 8px; }
 #ap-scores .metric { font-size: 46px; }
 .spot { margin-top: 2px; }
-html:not(.world) #ball-button { display: none; }
+html:not(.world) #ball-button, html.no3d #lantern-button { display: none; }
+.still, .still img { display: block; width: 100%; height: auto; }
+/* A 3D context lost mid-visit leaves the engine's inline sizes behind. */
+html.no3d .face, html.no3d .spot { transform: none !important; width: auto !important; height: auto !important; }
+html.no3d .stop { min-height: 0 !important; }
+
+html:not(.world) body {
+  background-color: var(--sky);
+  /* A few fixed stars. */
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 18%, #f3e6cc 99%, #0000),
+    radial-gradient(1px 1px at 37% 62%, #9fc1db 99%, #0000),
+    radial-gradient(1.2px 1.2px at 61% 9%, #f3e6cc 99%, #0000),
+    radial-gradient(1px 1px at 83% 44%, #9fc1db 99%, #0000),
+    radial-gradient(1.8px 1.8px at 92% 81%, #f3e6cc 99%, #0000),
+    radial-gradient(1px 1px at 6% 87%, #9fc1db 99%, #0000);
+  background-size: 420px 380px;
+}
+html:not(.world) main { max-width: 1040px; }
+html:not(.world) .stop { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; align-content: start; padding: 0; }
+/* The trail between one stop and the next. */
+html:not(.world) .stop + .stop::before { content: ''; grid-column: 1 / -1; justify-self: center; width: 6px; height: 72px; margin: 12px 0; background: radial-gradient(circle, var(--timber) 2.5px, #0000 3px) 0 0 / 6px 14px; }
+html:not(.world) .stop > * { grid-column: 1 / -1; margin: 0; }
+html:not(.world) .still { grid-row: auto; overflow: hidden; border: 4px solid var(--timber-dark); border-radius: var(--r-sign); background: var(--horizon); box-shadow: 0 14px 34px #06101a80; }
+html:not(.world) h1 { text-align: center; margin-top: 8px; font-size: clamp(46px, 9vw, 76px); }
+html:not(.world) h2.face, html:not(.world) h3#ap-title { justify-self: start; }
+html:not(.world) .face { padding: 24px 28px; }
+html:not(.world) .face > :last-child { margin-bottom: 0; }
+html:not(.world) .spot { justify-self: center; }
+html:not(.world) #dome-sign { text-align: center; }
+html:not(.world) #dome-sign .actions, html:not(.world) #pitch-sign .actions, html:not(.world) #pitch-sign .links { justify-content: center; }
+html:not(.world) #pitch-sign { text-align: center; }
+html:not(.world) #cabin-board h2 { margin-bottom: 0.3em; }
+html:not(.world) #cabin-steps { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 14px 0 18px; list-style-position: inside; }
+html:not(.world) #cabin-steps li { padding: 4px 12px; border: 1.5px dashed #f6f5ea99; border-radius: var(--r-button); }
+html:not(.world) .poster { grid-column: span 3; }
+html:not(.world) #workshop > article, html:not(.world) #camp > article, html:not(.world) .plinth, html:not(.world) .arm { grid-column: span 2; }
+html:not(.world) #workshop > article { display: flex; flex-direction: column; align-items: flex-start; }
+html:not(.world) #workshop > article > button { margin-top: auto; }
+html:not(.world) .tag { grid-column: span 3; }
+html:not(.world) .tag:last-child { grid-column: 1 / -1; }
+html:not(.world) .plinth, html:not(.world) .arm { text-align: center; }
+html:not(.world) .metric { font-size: 2.4em; color: #8f2f20; }
+html:not(.world) #workshop .metric { white-space: normal; font-size: 2em; }
+html:not(.world) h2.face { text-wrap: wrap; }
+html:not(.world) .arm .metric { color: var(--lamp); }
+html:not(.world) .arm .metrics { font-size: 18px; }
+html:not(.world) .arm .metric { display: block; font-size: 60px; }
+html:not(.world) .plinth .metric { font-size: 44px; white-space: normal; text-wrap: balance; }
+html:not(.world) .poster .metrics { display: flex; flex-wrap: wrap; column-gap: 24px; }
+html:not(.world) #bay-moiety { border: 2px solid #3a4a5c; }
+html:not(.world) #camp .metric { font-size: 1.7em; }
+html:not(.world) #ap-scores { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html:not(.world) #ap-scores li { justify-content: flex-start; padding: 16px 8px 18px; font: 700 18px/1.25 var(--head); text-wrap: balance; }
+html:not(.world) #ap-scores .metric { font-size: 76px; color: var(--ink); }
+
+@media (max-width: 759.98px) {
+  html:not(.world) main { padding-inline: 14px; }
+  html:not(.world) .poster, html:not(.world) #workshop > article, html:not(.world) #camp > article, html:not(.world) .plinth, html:not(.world) .arm, html:not(.world) .tag { grid-column: 1 / -1; }
+  html:not(.world) #ap-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:not(.world) .face { padding: 20px; }
+  html:not(.world) .actions a:not(.button), html:not(.world) .links a, html:not(.world) .tag a { min-height: 44px; }
+}
 
 /* ---------- dialogs ---------- */
-dialog {
-  width: min(620px, calc(100vw - 24px));
-  max-height: min(86vh, 800px);
-  max-height: min(86dvh, 800px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 28px;
-  border: 8px solid var(--timber);
+/* The page behind an open dialog stays where it is. */
+html:has(dialog[open]) { overflow: hidden; }
+dialog { color-scheme: light; overscroll-behavior: contain; color: var(--ink); background: var(--cream); font-size: 18px; }
+
+/* A page from a field notebook: a panel at the right, the hill still in view. */
+.case {
+  position: fixed;
+  inset: 12px 12px 12px auto;
+  width: 520px;
+  max-width: calc(100vw - 24px);
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-left: 18px solid var(--timber);
   border-radius: var(--r-sign);
-  background: var(--cream);
-  color: var(--ink);
-  font-size: 18px;
+  box-shadow: -18px 0 50px #06101a99;
 }
-dialog::backdrop { background: #08131ecc; }
-dialog h2 { font-size: 36px; }
-dt { font: 800 19px var(--head); margin-top: 14px; }
-dd { margin: 2px 0 0; }
-dd ul, dd ol { padding-left: 1.2em; margin: 4px 0 0; }
-dialog form { margin-top: 18px; }
-#eyepiece { display: block; width: min(100%, 320px); height: auto; aspect-ratio: 1; margin: 0 auto 16px; border-radius: 50%; background: #07111b; border: 6px solid var(--timber-dark); }
-.targets { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; }
-.targets [aria-pressed='true'] { background: var(--lamp); }
+.case[open] { display: flex; flex-direction: column; animation: panel-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* The stitching down the spine. */
+.case::before { content: ''; position: absolute; top: 14px; bottom: 14px; left: 4px; border-left: 2px dashed var(--cream); }
+.case::backdrop { background: linear-gradient(90deg, #08131e40, #08131ea6); }
+.case[open]::backdrop, .eyepiece[open]::backdrop { animation: fade-in 0.3s ease-out; }
+@keyframes panel-in { from { opacity: 0; transform: translateX(48px); } }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+.case-page { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--timber) transparent; padding: 24px 28px 20px 24px; }
+.case-page:focus { outline: none; box-shadow: none; }
+.case-page:focus-visible { box-shadow: inset 0 0 0 2px var(--timber); }
+.case-head { position: relative; padding-bottom: 16px; margin-bottom: 4px; border-bottom: 3px double var(--timber); }
+.case-head h2 { font-size: 46px; margin-bottom: 0.2em; }
+.case-head .lead { margin: 0; font-size: 22px; }
+.case-head:has(.ring) h2, .case-head:has(.ring) .lead { padding-right: 100px; }
+.ring { position: absolute; top: 4px; right: 0; width: 86px; height: 86px; padding: 4px; border-radius: 50%; background: #101c27; fill: none; stroke-width: 17; stroke-linecap: round; }
+.ring-work { stroke: #4f8fb5; }
+.ring-rest { stroke: #d4553f; }
+.case dl { margin: 0 0 16px; }
+.case dt { display: flex; align-items: center; gap: 10px; margin-top: 17px; font: 800 20px var(--head); color: #7c2a1d; }
+/* A trail blaze before each label. */
+.case dt::before { content: ''; width: 7px; height: 16px; border-radius: 2px; background: var(--barn); }
+.case dd { margin: 3px 0 0; line-height: 1.46; }
+.case dd ul, .case dd ol { padding-left: 1.2em; margin: 4px 0 0; }
+.case li { margin-bottom: 2px; }
+.case li::marker { color: #7c2a1d; font-weight: 800; }
+.case .metric { font-size: 1.55em; line-height: 1; color: #8f2f20; }
+.case-page > p { margin: 0; }
+.case-page > p .button { margin: 0 12px 8px 0; }
+.case form { flex: none; display: flex; justify-content: flex-end; margin: 0; padding: 10px 24px calc(12px + env(safe-area-inset-bottom)); border-top: 1.5px dashed var(--timber); background: #ecdcb8; }
+.case form button { min-width: 128px; }
+
+@media (max-width: 759.98px) {
+  .case {
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    height: 88vh;
+    height: 88dvh;
+    border-left: 0;
+    border-top: 14px solid var(--timber);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -18px 50px #06101a99;
+  }
+  .case::before { top: -8px; bottom: auto; left: calc(50% - 28px); width: 56px; border: 0; border-top: 2px dashed var(--cream); }
+  .case[open] { animation-name: sheet-in; }
+  .case::backdrop { background: #08131e80; }
+  .case-page { padding: 22px 20px 24px; }
+  .case-head h2 { font-size: 38px; }
+  .case-head .lead { font-size: 20px; }
+  .case form { padding-inline: 16px; }
+  .case form button { width: 100%; }
+  .case a:not(.button) { min-height: 44px; }
+}
+
+/* The telescope: a dark window with a round eyepiece. */
+.eyepiece {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border: 0;
+  color: var(--cream);
+  background: radial-gradient(circle at 50% 42%, #0d1b28 0, #04090f 70%);
+  color-scheme: dark;
+  text-align: center;
+}
+.eyepiece[open] { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 16px; animation: fade-in 0.3s ease-out; }
+.eyepiece > * { flex: none; }
+.eyepiece h2 { margin: 0; padding: 0 96px; font-size: clamp(22px, 4vw, 30px); }
+#eyepiece {
+  display: block;
+  width: min(92vw, calc(100vh - 250px), 660px);
+  width: min(92vw, calc(100dvh - 250px), 660px);
+  min-width: 200px;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #07111b;
+  box-shadow: 0 0 0 8px #101820, 0 0 0 12px var(--timber-dark), 0 0 0 14px #c89a55, 0 20px 60px #000;
+}
+.targets { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 8px; }
+.targets button { min-width: 100px; }
+.targets [aria-pressed='true'] { background: var(--lamp); box-shadow: inset 0 3px 6px #00000040; transform: translateY(2px); }
+.eyepiece p { margin: 0; max-width: 46ch; min-height: 3em; }
+.eyepiece form { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; margin: 0; }
+.eyepiece :focus-visible { box-shadow: 0 0 0 7px var(--ink), 0 0 0 9px var(--cream); }
+
+@media (prefers-reduced-motion: reduce) {
+  .menu nav, .case[open], .eyepiece[open], dialog[open]::backdrop { animation: none !important; }
+}
+
+/* High Contrast drops fills, so the states are drawn as lines. */
+@media (forced-colors: active) {
+  .menu a[aria-current], .targets [aria-pressed='true'] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .trail-node svg, .menu a[aria-current] .trail-node svg { stroke: CanvasText; }
+  .case { border: 2px solid CanvasText; }
+}
 
 /* Without script the case studies sit in the page, and dead controls go. */
 @media (scripting: none) {
   .menu, [data-dialog], [data-copy], #lantern-button, #ball-button, dialog form, #dialog-telescope { display: none !important; }
-  dialog.case { display: block; position: static; width: auto; max-height: none; margin: 0 20px 20px; max-width: 680px; margin-inline: auto; }
+  dialog.case { display: block; position: static; width: auto; height: auto; max-width: 1000px; margin: 0 auto 20px; overflow: visible; box-shadow: none; }
+  dialog.case::before { display: none; }
+}
+@media (scripting: none) and (max-width: 1039.98px) {
+  dialog.case { margin-inline: 14px; }
+}
+@media (scripting: none) and (max-width: 759.98px) {
+  dialog.case { border-top-width: 14px; }
 }
 
 /* ---------- the 3D world ---------- */

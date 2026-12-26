@@ -4,40 +4,15 @@
  */
 import { initDialogs, type React3d } from './dialogs.ts';
 import type { Engine } from './engine.ts';
+import { initMenu } from './menu.ts';
+import { showStills } from './stills.ts';
 
 let engine: Engine | undefined;
 let react: React3d | undefined;
 
 initDialogs(() => react);
 
-const menu = document.querySelector<HTMLButtonElement>('#menu-button')!;
-const trail = document.querySelector<HTMLElement>('#trail')!;
-const setMenu = (open: boolean) => {
-  menu.setAttribute('aria-expanded', String(open));
-  trail.hidden = !open;
-};
-menu.addEventListener('click', () => setMenu(trail.hidden !== false));
-trail.addEventListener('click', (e) => {
-  if ((e.target as Element).closest('a')) setMenu(false);
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !trail.hidden) {
-    setMenu(false);
-    menu.focus();
-  }
-});
-
-const status = document.querySelector<HTMLElement>('#status')!;
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
-  button.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(button.dataset.copy!);
-      status.textContent = 'Email copied';
-    } catch {
-      status.textContent = button.dataset.copy!;
-    }
-  });
-}
+initMenu();
 
 // Keyboard focus walks the camera to whatever has it.
 let pointerDown = false;
@@ -51,6 +26,9 @@ document.querySelector('main')!.addEventListener('focusin', (e) => {
   if (i >= 0) engine.scrollToView(i);
 });
 
+// A lost context drops back to the plain page too.
+document.querySelector('#scene')!.addEventListener('webglcontextlost', showStills);
+
 // After the first paint.
 requestAnimationFrame(() => {
   window.setTimeout(async () => {
@@ -61,6 +39,7 @@ requestAnimationFrame(() => {
     } catch (error) {
       document.documentElement.classList.remove('world');
       console.warn('3D world unavailable, showing the plain page.', error);
+      showStills();
     }
   });
 });

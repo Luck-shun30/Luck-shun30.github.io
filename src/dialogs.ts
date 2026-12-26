@@ -1,6 +1,6 @@
 /**
- * The data-dialog half of the hotspots, kept free of Three.js so the plain
- * page gets it in the small first chunk.
+ * The data-dialog half of the hotspots and the copy button, kept free of
+ * Three.js so the plain page gets them in the small first chunk.
  */
 import type { Target } from './telescope.ts';
 
@@ -20,10 +20,67 @@ export function initDialogs(reaction: () => React3d | undefined): void {
     window.setTimeout(() => {
       if (dialog.open) return;
       dialog.showModal();
+      const page = dialog.querySelector<HTMLElement>('.case-page');
+      if (page) {
+        page.scrollTop = 0;
+        page.focus({ preventScroll: true });
+      }
+      // Not every browser gives focus back to a button that was clicked.
+      dialog.addEventListener('close', () => control.focus({ preventScroll: true }), { once: true });
       if (name === 'telescope') void openTelescope(dialog);
     }, delay);
   });
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog')) closeOnOutside(dialog);
   initTargets();
+  initCopy();
+}
+
+/**
+ * A press and release outside the panel closes it. The eyepiece fills the
+ * window, so for it "outside" is the dark around the glass and the controls.
+ */
+function closeOnOutside(dialog: HTMLDialogElement): void {
+  const outside = (e: MouseEvent) => {
+    if (e.target !== dialog) return false;
+    if (dialog.classList.contains('eyepiece')) return true;
+    const box = dialog.getBoundingClientRect();
+    return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+  };
+  let began = false;
+  dialog.addEventListener('pointerdown', (e) => { began = outside(e); });
+  dialog.addEventListener('click', (e) => {
+    if (began && outside(e)) dialog.close();
+    began = false;
+  });
+}
+
+/** Copies the address and says so; if the clipboard is refused, selects it instead. */
+function initCopy(): void {
+  const status = document.querySelector<HTMLElement>('#status')!;
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    const label = button.textContent!;
+    let timer = 0;
+    button.addEventListener('click', async () => {
+      const address = button.dataset.copy!;
+      try {
+        await navigator.clipboard.writeText(address);
+      } catch {
+        const shown = button.parentElement?.querySelector(`a[href="mailto:${address}"]`);
+        if (shown) window.getSelection()?.selectAllChildren(shown);
+        status.textContent = address;
+        return;
+      }
+      status.textContent = 'Email copied';
+      // Hold the width so the row does not move.
+      button.style.minWidth = `${button.offsetWidth}px`;
+      button.textContent = 'Copied';
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        button.textContent = label;
+        status.textContent = '';
+      }, 2000);
+    });
+  }
 }
 
 const eyepiece = () => import('./telescope.ts');
