@@ -51,7 +51,7 @@ Trees, rocks and a stepped path with rope posts join the stops, so it always rea
 
 ## Sky
 
-- Real star positions, brightness and colour from the Yale Bright Star Catalogue, to magnitude 5.5. Milky Way as a soft band. Moon as a real sphere with painted seas.
+- Real star positions, brightness and colour from the Yale Bright Star Catalogue, to magnitude 6.5. Milky Way as a soft band. Moon as a real sphere with painted seas.
 - Stars are at full strength to dawn 0.3 and gone by 0.75.
 - A shooting star about every 25 seconds at night.
 - **Signature:** over the dome, about 150 of the brightest visible stars ease from their true positions into LAKSHAN SURESH, joined by thin constellation lines. It starts 0.6s after load, takes 2.4s, eases with `cubic-bezier(.2,.8,.2,1)` and is staggered from left to right. On scroll they drift back to their true places. With reduced motion it is already drawn. It must be readable at 390px wide, on two lines.

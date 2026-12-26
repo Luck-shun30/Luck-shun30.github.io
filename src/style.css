@@ -1,0 +1,237 @@
+/* Observatory hill. Tokens from DIRECTION.md. */
+@font-face {
+  font-family: 'National Park';
+  src: url('./fonts/national-park-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('./fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --sky: #0f2233;
+  --horizon: #1d3f55;
+  --pine: #1f4d45;
+  --timber: #a8623a;
+  --timber-dark: #6b3d28;
+  --cream: #f3e6cc;
+  --barn: #b5412f;
+  --ink: #14202b;
+  --lamp: #ffc84a;
+  --head: 'National Park', 'Avenir Next', system-ui, sans-serif;
+  --body: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --r-button: 6px;
+  --r-sign: 12px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+body {
+  margin: 0;
+  background: var(--sky);
+  color: var(--cream);
+  font: 400 18px/1.5 var(--body);
+}
+h1, h2, h3 { font-family: var(--head); font-weight: 800; line-height: 1.08; margin: 0 0 0.45em; text-wrap: balance; }
+h1 { font-size: clamp(44px, 9vw, 56px); }
+h2 { font-size: clamp(36px, 6vw, 48px); }
+h3 { font-size: 30px; }
+p, ul, ol, dl { margin: 0 0 0.8em; }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 0.18em; }
+[hidden] { display: none !important; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; box-shadow: 0 0 0 7px var(--ink); }
+
+.skip { position: fixed; left: 12px; top: -80px; z-index: 30; padding: 10px 14px; background: var(--cream); color: var(--ink); border-radius: var(--r-button); }
+.skip:focus { top: 12px; }
+
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: none; touch-action: pan-y; }
+
+/* ---------- buttons ---------- */
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  font: 700 18px/1.2 var(--head);
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid var(--timber-dark);
+  border-radius: var(--r-button);
+  box-shadow: 0 3px 0 var(--timber-dark);
+  cursor: pointer;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.button { background: var(--barn); border-color: #7c2a1d; box-shadow: 0 3px 0 #7c2a1d; color: #fff6e3; }
+button:hover, button.hot, .button:hover, .button.hot { filter: brightness(1.08); transform: translateY(-1px); }
+button:active, .button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--timber-dark); }
+.spot.hot, .spot:hover { background: var(--lamp); }
+.spot { background: var(--cream); border-color: var(--ink); box-shadow: 0 3px 0 var(--ink), 0 0 0 3px var(--lamp); }
+
+.menu { position: fixed; z-index: 20; top: max(12px, env(safe-area-inset-top)); right: 12px; text-align: right; }
+.menu nav { margin-top: 10px; background: var(--cream); color: var(--ink); border-radius: var(--r-sign); padding: 10px 6px; text-align: left; box-shadow: 0 10px 30px #06101a80; }
+.menu ol { list-style: none; margin: 0; padding: 0; }
+.menu a { display: block; padding: 9px 20px; font: 700 18px var(--head); text-decoration: none; }
+.menu a:hover { background: #e6d3ac; }
+
+/* ---------- plain page (no 3D, no script) ---------- */
+main { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 72px 20px 48px; }
+.stop { padding: 28px 0; scroll-margin-top: 0; }
+.sign, .notes li, .tools li, .arms li, #pitch-note {
+  background: var(--cream);
+  color: var(--ink);
+  border-radius: var(--r-sign);
+  padding: 24px 28px;
+  /* The routed line, inset from the edge. */
+  box-shadow: inset 0 0 0 7px var(--cream), inset 0 0 0 8.5px #a8623a8c;
+}
+.sign > :last-child, .notes li > :last-child, .tools li > :last-child, .arms li > :last-child { margin-bottom: 0; }
+.sign p { font-size: 18px; }
+.lead { font-size: 21px; line-height: 1.4; }
+.actions, .links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.actions a:not(.button), .links a, .tools a, .case a:not(.button) { font-weight: 700; min-height: 32px; display: inline-flex; align-items: center; }
+.notes, .tools, .arms { list-style: none; padding: 0; display: grid; gap: 14px; margin-top: 14px; }
+.bay { margin-bottom: 14px; }
+.spot { margin-top: 16px; }
+
+/* ---------- dialogs ---------- */
+dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(86vh, 800px);
+  max-height: min(86dvh, 800px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 28px;
+  border: 8px solid var(--timber);
+  border-radius: var(--r-sign);
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 18px;
+}
+dialog::backdrop { background: #08131ecc; }
+dialog h2 { font-size: 36px; }
+dt { font: 800 19px var(--head); margin-top: 14px; }
+dd { margin: 2px 0 0; }
+dd ul, dd ol { padding-left: 1.2em; margin: 4px 0 0; }
+dialog form { margin-top: 18px; }
+#eyepiece { display: block; width: min(100%, 320px); height: auto; aspect-ratio: 1; margin: 0 auto 16px; border-radius: 50%; background: #07111b; border: 6px solid var(--timber-dark); }
+.targets { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; }
+.targets [aria-pressed='true'] { background: var(--lamp); }
+
+/* Without script the case studies sit in the page, and dead controls go. */
+@media (scripting: none) {
+  .menu, [data-dialog], [data-copy], #lantern-button, #ball-button, dialog form, #dialog-telescope { display: none !important; }
+  dialog.case { display: block; position: static; width: auto; max-height: none; margin: 0 20px 20px; max-width: 680px; margin-inline: auto; }
+}
+
+/* ---------- the 3D world ---------- */
+.world #scene { display: block; }
+.world body { background: #16303f; }
+.world main { max-width: none; margin: 0; padding: 0; pointer-events: none; }
+.world main :is(a, button, li, .sign, #pitch-note, h2, h3, p) { pointer-events: auto; }
+.world #dome-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.world .stop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 190vh;
+  min-height: 190svh;
+  padding: 20vh 32px 32px;
+}
+.world #dome { min-height: 165vh; min-height: 165svh; padding-top: 0; }
+.world #pitch { min-height: 150vh; min-height: 150svh; }
+.world .stop-long { min-height: 520vh; min-height: 520svh; }
+.world .stop > :is(.sign:not(.on-board), .notes, .tools, .arms, #pitch-note, h2:not(.on-board)) { width: min(400px, 100%); margin-left: 0; }
+.world .stop > h2:not(.on-board) { background: var(--cream); color: var(--ink); border-radius: var(--r-sign); padding: 14px 24px; }
+
+/* Stop-level controls stay at the foot of the screen while their stop is up. */
+.world .spot {
+  position: sticky;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  align-self: center;
+  margin-top: auto;
+}
+.world #dome .spot { margin-top: calc(100svh - 72px); }
+
+/* On a board in the scene (wide screens). */
+.world .on-board.board {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  transform-origin: 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 4px;
+  padding: 20px 30px;
+  box-shadow: inset 0 0 0 9px var(--cream), inset 0 0 0 10.5px #a8623a8c;
+  background: var(--cream);
+  color: var(--ink);
+}
+.world .board.sign p { margin-bottom: 0.55em; font-size: 18px; line-height: 1.42; }
+.world .board.sign .lead { font-size: 21px; line-height: 1.34; }
+.world .board .actions { margin: 4px 0 0; }
+.world .board.bay button { align-self: flex-start; }
+.world .board.bay h3 { margin-bottom: 0.3em; font-size: 34px; }
+.world h2.on-board.board { align-items: center; font-size: 46px; padding: 0; text-align: center; }
+.world .board.bay.far { align-items: center; text-align: center; padding: 8px; }
+.world .board.bay.far > :not(h3) { visibility: hidden; position: absolute; }
+.world .board.bay.far h3 { font-size: 58px; margin: 0; }
+.world .on-board.off { opacity: 0; pointer-events: none; }
+.world .on-board.off * { pointer-events: none; }
+
+/* Narrow screens: signs become cards in the lower part of the screen. */
+@media (max-width: 759.98px) {
+  body { font-size: 17px; }
+  .sign, .notes li, .tools li, .arms li, #pitch-note { padding: 20px 22px; }
+  .world .stop { padding: 62svh 14px 24px; }
+  .world #dome, .world .stop-long { padding-top: 0; }
+  .world .stop > :is(.sign:not(.on-board), .notes, .tools, .arms, #pitch-note, h2:not(.on-board)) { width: 100%; }
+  .world #dome .spot { margin-top: 0; position: fixed; bottom: auto; top: 62%; left: 50%; translate: -50% 0; transition: opacity 0.2s; white-space: nowrap; font-size: 16px; }
+  .world #dome:has(.card.off) .spot { opacity: 0; pointer-events: none; }
+  .world #pitch .spot { position: static; margin-top: 16px; }
+  .world .on-board.card {
+    position: fixed;
+    z-index: 2;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    margin: 0;
+    max-height: 44vh;
+    max-height: 44svh;
+    overflow: auto;
+    background: var(--cream);
+    color: var(--ink);
+    border-radius: var(--r-sign);
+    padding: 20px 22px;
+    box-shadow: inset 0 0 0 7px var(--cream), inset 0 0 0 8.5px #a8623a8c, 0 12px 30px #06101a66;
+    transition: opacity 0.2s, translate 0.2s;
+  }
+  .world h2.on-board.card { text-align: center; font-size: 36px; top: max(72px, env(safe-area-inset-top)); bottom: auto; left: 70px; right: 70px; padding: 14px; }
+  .world .on-board.card.off { opacity: 0; translate: 0 12px; pointer-events: none; }
+  .world .card.sign p { font-size: 17px; margin-bottom: 0.5em; }
+  .world .card.sign .lead { font-size: 19px; }
+  .world .card h3 { font-size: 28px; }
+}
