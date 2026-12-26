@@ -92,6 +92,14 @@ export class Boards {
     }
   }
 
+  /** Gives every element back to the plain page. */
+  release(): void {
+    for (const el of document.querySelectorAll<HTMLElement>('.face, .spot')) {
+      el.style.transform = el.style.width = el.style.height = '';
+      el.style.removeProperty('--far');
+    }
+  }
+
   /** Dev check once every stop is in. */
   verify(): void {
     for (const el of document.querySelectorAll('.face, .spot')) {
@@ -115,6 +123,14 @@ export class Boards {
     entry.last = '';
   }
 
+  /** Widens the layout, up to `limit` times the authored width, until nothing is clipped. */
+  private grow(entry: Entry, limit: number): void {
+    const { el, place } = entry;
+    while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && entry.css < place.cssWidth * limit) {
+      this.size(entry, entry.css * 1.04);
+    }
+  }
+
   /** Picks each face's placement and surface, and a layout width its content fits. */
   prepare(portrait: boolean, only?: StopId): void {
     for (const entry of this.entries) {
@@ -129,12 +145,9 @@ export class Boards {
       if (other) other.visible = portrait;
       if (board.temporary && entry.place.object) entry.place.object.visible = entry.on;
       entry.minScale = entry.heading ? MIN_SCALE.heading : MIN_SCALE[portrait ? 'port' : 'land'];
-      let width = entry.place.cssWidth;
-      this.size(entry, width);
-      while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && width < entry.place.cssWidth * 1.6) {
-        this.size(entry, (width *= 1.04));
-      }
-      entry.roomy = width;
+      this.size(entry, entry.place.cssWidth);
+      this.grow(entry, 1.6);
+      entry.roomy = entry.css;
     }
   }
 
@@ -166,6 +179,8 @@ export class Boards {
       if (scale !== undefined && scale < entry.minScale - 0.005) width *= scale / entry.minScale;
       else if (scale !== undefined && scale > MAX_SCALE) width *= scale / MAX_SCALE;
       this.size(entry, width);
+      // Small words can be zoomed; clipped ones are gone.
+      this.grow(entry, 2);
     }
   }
 

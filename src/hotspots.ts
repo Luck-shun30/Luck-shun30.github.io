@@ -34,6 +34,11 @@ export class Hotspots {
     });
   }
 
+  /** The picture can run below the window, under a phone's toolbar. */
+  private canvasHeight(): number {
+    return document.querySelector('#scene')!.clientHeight || window.innerHeight;
+  }
+
   add(spots: Hotspot[]): void {
     for (const spot of spots) {
       const l: Live = { spot, control: document.querySelector<HTMLElement>(spot.control), amount: 0, focused: false, hovered: false };
@@ -52,7 +57,7 @@ export class Hotspots {
   private pick(e: MouseEvent): Live | null {
     const target = e.target as Element | null;
     if (target?.closest?.('a, button, .face, dialog, nav')) return null;
-    const ndc = new Vector2((e.clientX / document.documentElement.clientWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+    const ndc = new Vector2((e.clientX / document.documentElement.clientWidth) * 2 - 1, 1 - (e.clientY / this.canvasHeight()) * 2);
     this.ray.setFromCamera(ndc, this.camera);
     let best: Live | null = null;
     let distance = Infinity;
@@ -71,7 +76,8 @@ export class Hotspots {
     this.pointed?.control?.classList.remove('hot');
     this.pointed = next;
     next?.control?.classList.add('hot');
-    document.body.style.cursor = next ? 'pointer' : '';
+    // Some objects only light their sign: a pointer would promise a click.
+    document.body.style.cursor = next?.control?.matches('a, button') ? 'pointer' : '';
     this.dirty();
   }
 

@@ -85,7 +85,7 @@ button, .button {
 .button { background: var(--barn); border-color: #7c2a1d; box-shadow: 0 3px 0 #7c2a1d; color: #fff6e3; }
 button:hover, button.hot, .button:hover, .button.hot { filter: brightness(1.08); transform: translateY(-1px); }
 button:active, .button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--timber-dark); }
-.spot.hot, .spot:hover { background: var(--lamp); }
+.spot.hot, .spot:hover, button[data-toggle][aria-pressed='true'] { background: var(--lamp); }
 .spot { background: var(--cream); border-color: var(--ink); box-shadow: 0 3px 0 var(--ink), 0 0 0 3px var(--lamp); }
 
 /* ---------- menu: a trail sign that opens a trail map ---------- */
@@ -177,9 +177,6 @@ h3.face { display: inline-block; padding: 8px 18px; }
 .spot { margin-top: 2px; }
 html:not(.world) #ball-button, html.no3d #lantern-button { display: none; }
 .still, .still img { display: block; width: 100%; height: auto; }
-/* A 3D context lost mid-visit leaves the engine's inline sizes behind. */
-html.no3d .face, html.no3d .spot { transform: none !important; width: auto !important; height: auto !important; }
-html.no3d .stop { min-height: 0 !important; }
 
 html:not(.world) body {
   background-color: var(--sky);
@@ -359,7 +356,7 @@ dialog { color-scheme: light; overscroll-behavior: contain; color: var(--ink); b
 
 /* High Contrast drops fills, so the states are drawn as lines. */
 @media (forced-colors: active) {
-  .menu a[aria-current], .targets [aria-pressed='true'] { outline: 3px solid Highlight; outline-offset: -3px; }
+  .menu a[aria-current], .targets [aria-pressed='true'], button[data-toggle][aria-pressed='true'] { outline: 3px solid Highlight; outline-offset: -3px; }
   .trail-node svg, .menu a[aria-current] .trail-node svg { stroke: CanvasText; }
   .case { border: 2px solid CanvasText; }
 }
@@ -378,7 +375,8 @@ dialog { color-scheme: light; overscroll-behavior: contain; color: var(--ink); b
 }
 
 /* ---------- the 3D world ---------- */
-.world #scene { display: block; }
+/* Down to the foot of the largest window: see the engine. */
+.world #scene { display: block; bottom: auto; height: 100vh; height: 100lvh; }
 .world body { background: #16303f; }
 .world main { max-width: none; margin: 0; padding: 0; pointer-events: none; }
 /* Sections are only scroll distance; the engine sets their height. */
@@ -425,12 +423,32 @@ dialog { color-scheme: light; overscroll-behavior: contain; color: var(--ink); b
 .world .on-board h3 { font-size: 30px; }
 .world h2.face.on-board, .world h3.face.on-board { align-items: center; text-align: center; padding: 0 6px; font-size: 44px; }
 .world h3.face.on-board { font-size: 30px; }
-.world #ap-scores .stone { padding: 0 4px; }
+.world #ap-scores .stone { padding: 0 12px; line-height: 1.15; text-wrap: balance; }
 .world #ap-scores .metric { font-size: 72px; line-height: 0.92; }
 /* A placeholder sign is cream whatever surface the face will get. */
 .world .face.on-board.temp { color: var(--ink); }
 /* A plaque's button fills it. */
 .world .spot.on-board { display: flex; padding: 6px 12px; min-height: 0; text-align: center; box-shadow: inset 0 0 0 3px var(--lamp); }
+
+/* On its side a phone is too short to show the name in the sky: print it. */
+@media (orientation: landscape) and (max-height: 499.98px) {
+  .world #dome-title { width: min-content; height: auto; overflow: visible; clip-path: none; white-space: normal; top: max(10px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); margin: 0; font-size: 26px; text-shadow: 0 2px 8px #06101a; }
+  .world #dome { position: relative; }
+}
+
+/* A face is drawn at 0.93 or more of its size on a phone, so 48px lands at 44px. */
+@media (pointer: coarse) {
+  .world .on-board a, .world .on-board button, .world a.on-board, .world button.on-board { min-height: 48px; }
+  .world .on-board a { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; }
+  /* A plaque is the button itself. */
+  .world .spot.on-board { min-height: 0; }
+}
+
+/* High Contrast paints a block behind each line of text on a clear face.
+   The whole face takes the user's background instead. */
+@media (forced-colors: active) {
+  .world .face.on-board { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+}
 
 @media (orientation: portrait) {
   .world .face.on-board { padding: 12px 18px; }
@@ -439,4 +457,13 @@ dialog { color-scheme: light; overscroll-behavior: contain; color: var(--ink); b
 }
 @media (max-width: 759.98px) {
   body { font-size: 17px; }
+}
+/* The narrowest phones: less air on a face, so the words stay larger. */
+@media (max-width: 359.98px) {
+  .world .face.on-board { padding: 6px 10px; }
+  .world .face.on-board p { margin-bottom: 0.35em; line-height: 1.32; }
+  .world .face.on-board .lead { font-size: 19px; line-height: 1.26; }
+  .world .face.on-board .actions { gap: 6px 14px; margin-top: 0; }
+  .world #ap-scores .stone { padding: 0 6px; }
+  .world #ap-scores .metric { font-size: 60px; }
 }

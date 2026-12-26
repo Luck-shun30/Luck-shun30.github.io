@@ -2,7 +2,7 @@
  * The signature: bright stars leave their true places, spell LAKSHAN SURESH
  * above the dome joined by constellation lines, and drift home on scroll.
  */
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, PerspectiveCamera, Points, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, type Material, PerspectiveCamera, Points, ShaderMaterial, Vector3 } from 'three';
 import { starMaterial, type Star } from './sky.ts';
 
 type Stroke = [number, number][];
@@ -127,7 +127,8 @@ export class NameStars {
     }
     const unit = Math.min(
       (viewWidth * (portrait ? 0.87 : 0.74)) / gridW,
-      (viewHeight * (portrait ? 0.165 : 0.12)) / gridH,
+      // On the narrowest phones the dome stands higher, so the name is shorter.
+      (viewHeight * (portrait ? (viewWidth < 360 ? 0.095 : 0.165) : 0.12)) / gridH,
     );
     const left = (viewWidth - gridW * unit) / 2;
     const upper = Math.max(top, viewHeight * (portrait ? 0.075 : 0.095));
@@ -161,8 +162,10 @@ export class NameStars {
     this.sizes = this.nodes.map((n, i) => (n.major ? big : big * 0.66) * (0.92 + ((i * 37) % 11) / 66));
     this.lineHalf = ((Math.max(2.6, Math.min(3.8, unit * 0.27)) / viewHeight) * Math.tan((camera.fov * Math.PI) / 360) * DISTANCE);
 
-    this.points?.geometry.dispose();
-    this.lines?.geometry.dispose();
+    for (const old of [this.points, this.lines]) {
+      old?.geometry.dispose();
+      (old?.material as Material | undefined)?.dispose();
+    }
     this.group.clear();
 
     const pg = new BufferGeometry();

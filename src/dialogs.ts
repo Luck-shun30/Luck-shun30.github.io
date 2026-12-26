@@ -12,7 +12,10 @@ export function initDialogs(reaction: () => React3d | undefined): void {
   document.addEventListener('click', (e) => {
     const control = (e.target as Element).closest<HTMLElement>('button, a');
     if (!control) return;
-    const delay = reaction()?.(control) ?? 0;
+    const react = reaction();
+    const delay = react?.(control) ?? 0;
+    // A switch for something in the scene says which way it is.
+    if (react && 'toggle' in control.dataset) control.setAttribute('aria-pressed', String(control.getAttribute('aria-pressed') !== 'true'));
     const name = control.dataset.dialog;
     if (!name) return;
     const dialog = document.querySelector<HTMLDialogElement>(`#dialog-${name}`);

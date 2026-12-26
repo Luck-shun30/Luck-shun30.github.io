@@ -1,7 +1,7 @@
 /** The 3D world: renderer, camera, loop and wiring. Loaded after the HTML has painted. */
 import {
   ACESFilmicToneMapping, BufferGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, PointLight, Points, PointsMaterial, Scene, Sprite, Vector3, WebGLRenderer,
+  MeshBasicMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, PointLight, Points, PointsMaterial, Scene, setConsoleFunction, Sprite, Vector3, WebGLRenderer,
 } from 'three';
 import { applyAO, parseAO } from './ao.ts';
 import { Batch, UNDRAWN } from './batch.ts';
@@ -11,11 +11,12 @@ import { Hotspots } from './hotspots.ts';
 import * as kit from './kit.ts';
 import { paintMaterial, type LampData } from './kit.ts';
 import { pathLamps } from './hill.ts';
+import { goTo, placeNow, remember, wanted } from './place.ts';
 import { buildLife, type Life } from './life.ts';
 import { NameStars } from './name.ts';
 import { Occluders } from './occlude.ts';
 import {
-  basePose, dawnAt, measureRests, newPose, PER_VIEW, poseAt, progressAt, stopAt, terrace, terraces, viewList,
+  basePose, closeUps, dawnAt, measureRests, newPose, PER_VIEW, poseAt, progressAt, stopAt, terrace, terraces, viewList,
   type PathView, type Pose, type Rest,
 } from './path.ts';
 import { loadStars, Sky } from './sky.ts';
@@ -32,6 +33,12 @@ const IDLE_MS = 1000 / 30 - 4;
 
 /** Longest stretch of building, in ms, before the page is given a turn. */
 const SLICE = 10;
+
+/* Three warns that a browser lacks two optional speed-ups it then does without
+   (Firefox has neither). Everything else it says is passed on. */
+setConsoleFunction((type: 'log' | 'warn' | 'error', message: string, ...rest: unknown[]) => {
+  if (!/(KHR_parallel_shader_compile|WEBGL_multi_draw) extension not supported/.test(message)) console[type](message, ...rest);
+});
 
 const turn = () => new Promise<void>((done) => {
   const channel = new MessageChannel();
@@ -71,18 +78,12 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    document.documentElement.classList.remove('world');
-  });
-  canvas.addEventListener('webglcontextrestored', () => location.reload());
-
   const params = new URLSearchParams(import.meta.env.DEV ? location.search : '');
   const frozen = params.has('t') ? Number(params.get('t')) : null;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const aoFile = fetch(`${import.meta.env.BASE_URL}ao.bin`).then((r) => (r.ok ? r.arrayBuffer() : new ArrayBuffer(0))).then(parseAO);
-  const stars = await loadStars(`${import.meta.env.BASE_URL}stars.bin`);
+  const aoFile = fetch(`${import.meta.env.BASE_URL}${__AO_BIN__}`).then((r) => (r.ok ? r.arrayBuffer() : new ArrayBuffer(0))).then(parseAO);
+  const stars = await loadStars(`${import.meta.env.BASE_URL}${__STARS_BIN__}`);
 
   // Context, stars and sky each get a turn of their own, so none adds up to a stall.
   await turn();
@@ -123,7 +124,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   const pose = newPose();
   const name = new NameStars(stars);
 
-  let portrait = window.innerWidth < window.innerHeight;
+  let portrait = false;
   let views: PathView[] = viewList(portrait);
   /** Each view's stance, fitted to the window. */
   let poses: Pose[] = [];
@@ -134,8 +135,22 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   let ambient = false;
   let lastDraw = 0;
   let width = 0;
+  /* A phone's toolbars slide in and out. The view is composed for the smallest
+     window (svh) and the canvas drawn to the largest (lvh), so nothing moves. */
   let height = 0;
-  let ratio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
+  let tall = 0;
+  const probe = (size: string) => {
+    const el = document.body.appendChild(document.createElement('div'));
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = `position:fixed;left:0;top:0;width:0;height:100${size};visibility:hidden;pointer-events:none`;
+    return el;
+  };
+  const small = probe('svh');
+  const large = probe('lvh');
+  /** Lowered for good once drawing cannot keep up. */
+  let cap = MAX_RATIO;
+  let ratio = 1;
+  let sized = '';
   let dirty = true;
   let shadowDirty = true;
   const markDirty = () => { dirty = true; };
@@ -162,18 +177,27 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   let starsAdded = false;
   let shape = '';
   const resize = () => {
+    const size = [document.documentElement.clientWidth, small.offsetHeight || window.innerHeight,
+      Math.max(large.offsetHeight, window.innerHeight), window.devicePixelRatio] as const;
+    // Only a toolbar moved: the end of the page is the one thing that shifts.
+    if (size.join() === sized) {
+      measure();
+      return;
+    }
+    sized = size.join();
     // The stop the visitor was on, before the list or the layout changes.
     const was = rests.length ? views[viewIndex()] : undefined;
-    width = document.documentElement.clientWidth;
-    height = window.innerHeight;
-    portrait = width < height;
+    let dpr: number;
+    [width, height, tall, dpr] = size;
+    ratio = Math.min(dpr || 1, cap);
+    portrait = closeUps(width, height);
     views = viewList(portrait);
     for (const t of terraces) {
       const count = views.filter((v) => v.stop === t.id).length;
       document.getElementById(t.id)!.style.minHeight = `${count * PER_VIEW[portrait ? 'port' : 'land']}svh`;
     }
     renderer.setPixelRatio(ratio);
-    renderer.setSize(width, height, false);
+    renderer.setSize(width, tall, false);
     camera.aspect = width / height;
 
     boards.prepare(portrait);
@@ -189,7 +213,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     shadowDirty = true;
     measure();
 
-    // A phone's address bar also fires resize: only move if the layout did.
+    // Only move the visitor if the layout did.
     const next = `${width} ${portrait} ${document.documentElement.scrollHeight}`;
     if (was && next !== shape) {
       const i = views.findIndex((v) => v.stop === was.stop && v.faces.includes(fact));
@@ -201,10 +225,11 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   /** Fits the camera to each view's faces, for one stop or all of them. */
   const fit = (only?: StopId) => {
     const scales = new Map<string, number>();
+    const menu = document.querySelector('#menu-button')!.getBoundingClientRect();
     views.forEach((view, at) => {
       if (only && view.stop !== only) return;
       const boxes = boards.boxes(view);
-      const fitted = fitPose(basePose(view, camera.aspect), boxes, width, height);
+      const fitted = fitPose(basePose(view, camera.aspect), boxes, width, height, menu);
       boxes.forEach((box, i) => scales.set(box.id, Math.min(fitted.scales[i], scales.get(box.id) ?? Infinity)));
       poses[at] = fitted.pose;
     });
@@ -214,16 +239,17 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
 
   /** The name and moon are composed for the first view at this shape. */
   const compose = () => {
-    aim(poses[0]);
-    name.layout(camera, width, height, portrait ? 74 : 0);
+    aim(poses[0], height);
+    name.layout(camera, width, height, portrait ? (width < 360 ? 62 : 74) : 0);
     sky.placeMoon(camera, portrait ? 0.7 : 0.87, portrait ? 0.42 : 0.3);
   };
 
-  const aim = (p: Pose) => {
+  /** `drawn` is how far down the picture runs; the composition is `height` of it. */
+  const aim = (p: Pose, drawn = tall) => {
     camera.position.copy(p.position);
     camera.lookAt(p.target);
     camera.fov = p.fov;
-    if (p.ox || p.oy) camera.setViewOffset(width, height, p.ox * width, p.oy * height, width, height);
+    if (p.ox || p.oy || drawn !== height) camera.setViewOffset(width, height, p.ox * width, p.oy * height, width, drawn);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
@@ -245,6 +271,9 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   await turn();
   // `.world` changes the page layout, so it must be on before rests are measured.
   const root = document.documentElement;
+  if (context.isContextLost()) throw new Error('WebGL context lost');
+  // Read where the visitor is while the page is still the plain one.
+  const place = wanted();
   root.classList.add('world');
   try {
     resize();
@@ -253,14 +282,39 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     throw e;
   }
   window.addEventListener('resize', resize);
-  new ResizeObserver(measure).observe(document.querySelector('main')!);
+  const resized = new ResizeObserver(measure);
+  resized.observe(document.querySelector('main')!);
+
+  /* A lost context ends the 3D world: the page goes back to being the plain one. */
+  let lost = false;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    // Ask for the context back.
+    e.preventDefault();
+    if (lost) return;
+    lost = true;
+    const at = placeNow();
+    renderer.setAnimationLoop(null);
+    window.removeEventListener('resize', resize);
+    resized.disconnect();
+    root.classList.remove('world');
+    for (const t of terraces) document.getElementById(t.id)!.style.minHeight = '';
+    boards.release();
+    document.body.style.cursor = '';
+    remember(at);
+    if (at) goTo({ id: at.id, f: 0 });
+  });
+  // A fresh start is the clean way back, to the same stop.
+  canvas.addEventListener('webglcontextrestored', () => {
+    remember(placeNow());
+    location.reload();
+  });
   window.addEventListener('scroll', markDirty, { passive: true });
   for (const type of ['scroll', 'wheel', 'pointermove', 'pointerdown', 'keydown', 'touchstart', 'touchmove']) {
     window.addEventListener(type, () => { lastInput = performance.now(); }, { passive: true });
   }
 
-  // A link straight to a stop: the plain page scrolled before the sections grew.
-  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+  // A link straight to a stop, a reload, or scrolling done on the plain page.
+  if (place) goTo(place);
   if (params.has('view')) {
     const i = views.findIndex((v) => v.id === params.get('view'));
     if (i >= 0) window.scrollTo({ top: rests[i].from + 1, behavior: 'instant' });
@@ -386,7 +440,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     lastDraw = now;
     scene.updateMatrixWorld();
     // Faces first: a temporary surface must be in the frame that shows its text.
-    if (boards.update(camera, reading, views[Math.round(goal)].id, width, height, now)) shadowDirty = true;
+    if (boards.update(camera, reading, views[Math.round(goal)].id, width, tall, now)) shadowDirty = true;
     // The camera came to rest between two looks: take one more.
     if (boards.pending) dirty = true;
     for (const b of built) if (b.group.visible) b.batch.sync();
@@ -436,11 +490,11 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
       frameMs += (raw - frameMs) * 0.08;
       slow = frameMs > 22 ? slow + 1 : 0;
       if (slow > 45 && ratio > 1) {
-        ratio = Math.max(1, ratio - 0.25);
+        ratio = cap = Math.max(1, ratio - 0.25);
         slow = 0;
         frameMs = 16;
         renderer.setPixelRatio(ratio);
-        renderer.setSize(width, height, false);
+        renderer.setSize(width, tall, false);
         dirty = true;
       }
     }
@@ -451,6 +505,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
 
   /** Adds one static mesh with its baked shading. */
   const addChunk = async (chunk: Chunk) => {
+    if (lost) return null;
     if (!applyAO(chunk.geometry, ao)) console.warn('Baked shading is stale or missing: run `npm run bake`.');
     occluders.addStatic(chunk.geometry, chunk.parts);
     const mesh = new Mesh(chunk.geometry, paintMaterial);
@@ -476,6 +531,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   const addStop = async ({ stop, chunk }: Built, order: number) => {
     const statics = await addChunk(chunk);
     await turn();
+    if (!statics || lost) return;
     const t = terrace(stop.id);
     const group = new Group();
     group.position.copy(t.position);
@@ -495,6 +551,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     });
     await turn();
     await renderer.compileAsync(group, camera, scene);
+    if (lost) return;
     scene.add(group);
     groups.set(stop.id, group);
     occluders.addMoving(group);
@@ -503,6 +560,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     boards.add(stop.boards.map((board) => ({ board, stop: stop.id })));
     scene.updateMatrixWorld(true);
     await turn();
+    if (lost) return;
     boards.prepare(portrait, stop.id);
     fit(stop.id);
     // The first view's lens is only settled once its faces are in.
@@ -529,7 +587,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   await turn();
   await renderer.compileAsync(scene, camera);
   tick(performance.now());
-  renderer.setAnimationLoop(tick);
+  if (!lost) renderer.setAnimationLoop(tick);
 
   // Then the stop the visitor is on, the hill, and the rest outwards from there.
   const first = views[Math.round(u)].order;
@@ -549,16 +607,17 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
     life = await sliced(buildLife());
     await turn();
     scene.add(life.object);
+    if (lost) return;
     boards.verify();
     stats.ready = true;
     markDirty();
   };
-  rest().catch((e: unknown) => console.error(e));
+  rest().catch((e: unknown) => { if (!lost) console.error(e); });
 
   document.addEventListener('visibilitychange', () => {
     last = performance.now();
     wasBusy = false;
-    renderer.setAnimationLoop(document.hidden ? null : tick);
+    renderer.setAnimationLoop(document.hidden || lost ? null : tick);
     markDirty();
   });
   if (import.meta.env.DEV) {
@@ -580,7 +639,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
   if (document.fonts.status !== 'loaded') void document.fonts.ready.then(resize);
 
   return {
-    react: (control) => hotspots.activate(control, reduced.matches),
+    react: (control) => (lost ? 0 : hotspots.activate(control, reduced.matches)),
     viewOf,
     scrollToView,
     showing: (element) => views[viewIndex()].faces.includes(idsOf(element)),

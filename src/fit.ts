@@ -20,8 +20,14 @@ const MARGIN_Y = 10;
 const MAX_ZOOM = 2.4;
 const UP = new Vector3(0, 1, 0);
 
-/** `scales[i]` is the on-screen size of one CSS pixel on face i at rest. */
-export function fitPose(base: Pose, faces: FaceBox[], width: number, height: number): { pose: Pose; scales: number[] } {
+/** The corner the Menu button holds: from `left` to the right edge, down to `bottom`. */
+export interface Corner { left: number; bottom: number }
+
+/**
+ * `scales[i]` is the on-screen size of one CSS pixel on face i at rest. A fit
+ * that would put a face under `keep` is made again with that much room on top.
+ */
+export function fitPose(base: Pose, faces: FaceBox[], width: number, height: number, keep?: Corner, top = MARGIN_Y): { pose: Pose; scales: number[] } {
   if (!faces.length) return { pose: base, scales: [] };
   const aspect = width / height;
   const forward = base.target.clone().sub(base.position).normalize();
@@ -46,15 +52,20 @@ export function fitPose(base: Pose, faces: FaceBox[], width: number, height: num
   const y1 = Math.max(...all.map((p) => p[1]));
   const lens = Math.max(
     half / zoom,
-    (y1 - y0) / (2 * (1 - (2 * MARGIN_Y) / height)),
+    (y1 - y0) / (2 * (1 - (top + MARGIN_Y) / height)),
     (x1 - x0) / (2 * aspect * (1 - (2 * MARGIN_X) / width)),
   );
   // Shift the lens by as little as keeps every face inside the margins.
-  const shift = (lo: number, hi: number, reach: number, margin: number) =>
-    Math.min(Math.max(0, hi + margin - reach), lo - margin + reach);
+  const shift = (lo: number, hi: number, reach: number, under: number, over = under) =>
+    Math.min(Math.max(0, hi + over - reach), lo - under + reach);
   const unit = (2 * lens) / height;
   const sx = shift(x0, x1, lens * aspect, MARGIN_X * unit);
-  const sy = shift(y0, y1, lens, MARGIN_Y * unit);
+  const sy = shift(y0, y1, lens, MARGIN_Y * unit, top * unit);
+  if (keep && top === MARGIN_Y && flat.some((corners) => {
+    const xs = corners.map((c) => ((c[0] - sx) / (2 * lens * aspect) + 0.5) * width);
+    const ys = corners.map((c) => (0.5 - (c[1] - sy) / (2 * lens)) * height);
+    return Math.max(...xs) > keep.left && Math.min(...ys) < keep.bottom;
+  })) return fitPose(base, faces, width, height, keep, keep.bottom + 4);
   return {
     pose: {
       position: base.position,

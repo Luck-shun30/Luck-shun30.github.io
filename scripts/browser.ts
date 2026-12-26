@@ -1,6 +1,6 @@
 /** Shared by shots.ts and check-text.ts: the installed Chrome on the dev server. */
 import { chromium, type Browser, type Page } from 'playwright-core';
-import { stopViews, viewList } from '../src/path.ts';
+import { closeUps, stopViews, viewList } from '../src/path.ts';
 import type { StopId } from '../src/types.ts';
 
 export const arg = (name: string, fallback: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=') ?? fallback;
@@ -13,7 +13,7 @@ export const sizesArg = (fallback: string) => arg('sizes', fallback).split(',').
  * other orientation selects the views here that show the same faces.
  */
 export function selectViews(width: number, height: number) {
-  const portrait = width < height;
+  const portrait = closeUps(width, height);
   const list = viewList(portrait);
   const only = arg('only', '').split(',').filter(Boolean);
   if (!only.length) return list;
