@@ -404,10 +404,9 @@ export async function start(canvas: HTMLCanvasElement): Promise<Engine> {
       b.away = away;
       if (!visible || !stop.update) continue;
       const frame: Frame = { time, dt, dawn, near: Math.max(0, 1 - away), reducedMotion, view: active.id, portrait };
-      if (stop.update(frame)) {
-        ambient = true;
-        shadowDirty = true;
-      }
+      const moved = stop.update(frame);
+      if (moved) ambient = true;
+      if (moved === true) shadowDirty = true;
     }
 
     poseAt(u, poses, pose);

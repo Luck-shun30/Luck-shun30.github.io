@@ -435,7 +435,7 @@ export function* build(): Generator<void, Stop> {
       }
       if (!f.reducedMotion && f.near > 0) {
         flames.move(f.time);
-        moving = true;
+        return moving || 'light';
       }
       return moving;
     },

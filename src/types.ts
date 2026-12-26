@@ -111,8 +111,8 @@ export interface Stop {
   dynamics: Object3D;
   hotspots: Hotspot[];
   boards: Board[];
-  /** Return true while something is still moving, so rendering keeps going. */
-  update?(frame: Frame): boolean;
+  /** Return true while something is still moving, so rendering keeps going, or 'light' when no shadow changes. */
+  update?(frame: Frame): boolean | 'light';
 }
 
 /**

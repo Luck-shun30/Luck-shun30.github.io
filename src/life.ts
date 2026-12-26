@@ -409,7 +409,7 @@ export function* buildLife(): Generator<void, Life> {
     view.faces = frame.faces;
     view.far = frame.view === 'lookout:valley';
     view.width = document.documentElement.clientWidth;
-    view.height = window.innerHeight;
+    view.height = document.getElementById('scene')!.clientHeight || window.innerHeight;
 
     moving = lastEye.distanceToSquared(camera.position) > 1e-4 ? Math.min(1, moving + dt * 4) : Math.max(0, moving - dt * 3);
     // With reduced motion the camera follows the scroll exactly: wait until it rests.
